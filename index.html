@@ -159,6 +159,49 @@ body{touch-action:manipulation;min-height:100vh;background:radial-gradient(ellip
 #tutBtn:active,#tutBtn:hover{background:rgba(0,217,255,.2);color:#fff}
 @media (max-width:640px){#tutBtn{left:8px;font-size:9px;padding:5px 8px;top:calc(96px + env(safe-area-inset-top))}}
 
+/* ===== Gemini 4 Live Voice AI (BYOK) ===== */
+#voiceWrap{position:absolute;left:64px;top:calc(64px + env(safe-area-inset-top));z-index:6;display:flex;gap:5px;align-items:center}
+#voiceBtn,#voiceKeyBtn{font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:1.8px;color:#7fdcff;
+  background:rgba(0,217,255,.06);border:1px solid rgba(0,217,255,.42);border-radius:3px;padding:6px 10px;cursor:pointer;
+  transition:background .15s,border-color .15s,box-shadow .15s,color .15s}
+#voiceKeyBtn{padding:6px 8px;letter-spacing:0}
+#voiceBtn:hover,#voiceKeyBtn:hover{background:rgba(0,217,255,.2);color:#fff}
+#voiceBtn.live{background:rgba(255,179,71,.2);border-color:#ffb347;color:#ffb347;box-shadow:0 0 14px rgba(255,179,71,.55)}
+#voiceBtn.busy{border-color:#00d9ff;box-shadow:0 0 12px rgba(0,217,255,.55)}
+#voiceHud{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;
+  width:min(90vw,440px);padding:10px 12px;border:1px solid rgba(0,217,255,.45);border-radius:4px;
+  background:rgba(2,10,18,.88);box-shadow:0 0 26px rgba(0,217,255,.24);backdrop-filter:blur(4px);display:none}
+#voiceHud.on{display:block}
+#voiceHudTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+#voiceState{font-family:'Share Tech Mono',monospace;font-size:9.5px;letter-spacing:2px;color:#ffb347}
+#voiceStop{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:1.5px;color:#ff9494;
+  background:rgba(255,90,90,.08);border:1px solid rgba(255,90,90,.45);border-radius:3px;padding:3px 8px;cursor:pointer}
+#voiceStop:hover{background:rgba(255,90,90,.24);color:#fff}
+#voiceLog{font-size:11.5px;line-height:1.55;color:#cfe9f5;min-height:18px;max-height:56px;overflow:hidden;word-break:break-word}
+#voiceTextForm{display:flex;gap:6px;margin-top:7px}
+#voiceTextIn{flex:1;min-width:0;font-family:'Share Tech Mono',monospace;font-size:10.5px;color:#eaf8ff;
+  background:rgba(0,217,255,.06);border:1px solid rgba(0,217,255,.3);border-radius:3px;padding:5px 8px;outline:none}
+#voiceTextIn:focus{border-color:#00d9ff}
+#voiceTextSend{font-family:'Share Tech Mono',monospace;font-size:9.5px;letter-spacing:1.5px;color:#7fdcff;
+  background:rgba(0,217,255,.12);border:1px solid rgba(0,217,255,.45);border-radius:3px;padding:5px 10px;cursor:pointer}
+#voiceModal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;display:none;
+  width:min(90vw,390px);padding:20px 18px 16px;background:rgba(2,10,18,.94);
+  border:1px solid rgba(0,217,255,.5);border-radius:5px;box-shadow:0 0 40px rgba(0,217,255,.3);backdrop-filter:blur(4px)}
+#voiceModal.on{display:block}
+#voiceModal h3{font-family:'Share Tech Mono',monospace;font-size:12px;letter-spacing:2.5px;color:#ffb347;margin-bottom:8px}
+#voiceModal p{font-size:11.5px;line-height:1.65;color:#cfe9f5;margin-bottom:10px}
+#voiceKeyIn{width:100%;font-family:'Share Tech Mono',monospace;font-size:11px;color:#fff;
+  background:rgba(0,217,255,.06);border:1px solid rgba(0,217,255,.4);border-radius:3px;padding:8px 10px;outline:none}
+#voiceKeyIn:focus{border-color:#ffb347}
+#voiceKeyErr{font-family:'Share Tech Mono',monospace;font-size:9.5px;color:#ff9494;min-height:14px;margin-top:6px}
+#voiceModalBtns{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+#voiceModalBtns button{font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:1.5px;
+  border-radius:3px;padding:7px 12px;cursor:pointer}
+#voiceCancel{color:#9fb8c4;background:none;border:1px solid rgba(159,184,196,.4)}
+#voiceClear{color:#ff9494;background:none;border:1px solid rgba(255,90,90,.4)}
+#voiceConnect{color:#fff;background:rgba(0,217,255,.22);border:1px solid #00d9ff}
+@media (max-width:640px){#voiceWrap{left:54px;top:calc(64px + env(safe-area-inset-top))}#voiceBtn,#voiceKeyBtn{font-size:9px;padding:5px 7px}}
+
 /* ===== 可拖曳時間軸(2026-08-31) =====
    拖動 = 直接設定模擬儒略日,行星位置照樣走 JPL 要素解克卜勒方程重算,不是預錄動畫。 */
 #tline{position:absolute;left:50%;transform:translateX(-50%);z-index:5;
@@ -299,7 +342,37 @@ body{touch-action:manipulation;min-height:100vh;background:radial-gradient(ellip
 <div id="switchEdge" aria-hidden="true"></div>
 <div id="scaleTag">SOLAR SYSTEM</div>
 <button id="langBtn" type="button">EN</button>
+<div id="voiceWrap">
+  <button id="voiceBtn" type="button" title="Gemini 4 Live Voice Control">VOICE AI</button>
+  <button id="voiceKeyBtn" type="button" title="Gemini API Key">⚙</button>
+</div>
 <button id="tutBtn" type="button">手勢教學</button>
+
+<div id="voiceHud" aria-live="polite">
+  <div id="voiceHudTop">
+    <span id="voiceState">GEMINI 4 LIVE</span>
+    <button id="voiceStop" type="button">STOP</button>
+  </div>
+  <div id="voiceLog">Say e.g. "Go to Saturn", "Lihat Bulan", "Zoom to Milky Way"...</div>
+  <form id="voiceTextForm" autocomplete="off">
+    <input id="voiceTextIn" type="text" placeholder="Or type command to Gemini Live...">
+    <button id="voiceTextSend" type="submit">SEND</button>
+  </form>
+</div>
+
+<div id="voiceModal" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle">
+  <h3 id="voiceModalTitle">GEMINI 4 LIVE · API KEY (BYOK)</h3>
+  <p>Enter your Google Gemini API key to talk directly to <b>gemini-4-live</b> and command the solar system by voice. Your key is saved only in this browser's <code>localStorage</code> and connects directly to Google's Live API.</p>
+  <input id="voiceKeyIn" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false">
+  <div id="voiceKeyErr"></div>
+  <div id="voiceModalBtns">
+    <button id="voiceCancel" type="button">CANCEL</button>
+    <div style="display:flex;gap:6px">
+      <button id="voiceClear" type="button">CLEAR</button>
+      <button id="voiceConnect" type="button">CONNECT</button>
+    </div>
+  </div>
+</div>
 
 <button id="startBtn" type="button">◈ 啟用鏡頭</button>
 <button id="demoBtn" type="button">▷ 不開鏡頭,看導覽</button>
@@ -2578,7 +2651,79 @@ const veil=document.getElementById('veil');
     updateCard();
   };
   window.bodyLabel=function(bi){return (BODIES[bi]&&BODIES[bi].card.en)||''};
-  window.__bodyList=()=>BODIES.map((b,i)=>({i,en:(b.card&&b.card.en)||''}));
+  window.__bodyList=()=>BODIES.map((b,i)=>({i,en:(b.card&&b.card.en)||'',zh:(b.card&&b.card.zh)||''}));
+  window.__voiceNav={
+    getMode:()=>MODE,
+    getStars:()=>STARS,
+    fireAct:(act)=>{const btn=document.querySelector('.ab[data-act="'+act+'"]');if(btn)fireAirBtn(btn)},
+    goToBody:async function(rawName){
+      const q=String(rawName||'').trim().toLowerCase();
+      if(!q)return {ok:false,error:'Empty body name'};
+      const ALIAS={
+        'matahari':'sun','surya':'sun','太阳':'sun','太陽':'sun',
+        'merkurius':'mercury','水星':'mercury',
+        'venus':'venus','金星':'venus',
+        'bumi':'earth','地球':'earth',
+        'bulan':'moon','月球':'moon',
+        'mars':'mars','火星':'mars',
+        'yupiter':'jupiter','jupiter':'jupiter','木星':'jupiter',
+        'saturnus':'saturn','saturn':'saturn','土星':'saturn',
+        'uranus':'uranus','天王星':'uranus',
+        'neptunus':'neptune','neptune':'neptune','海王星':'neptune',
+        'pluto':'pluto','冥王星':'pluto','ceres':'ceres','穀神星':'ceres',
+        'bima sakti':'milky way','galaksi bima sakti':'milky way','銀河系':'milky way',
+        'andromeda':'andromeda','仙女座':'andromeda'
+      };
+      const target=ALIAS[q]||q;
+      const wait=ms=>new Promise(r=>setTimeout(r,ms));
+      const findInCurrent=()=>{
+        const list=window.__bodyList();
+        let idx=list.findIndex(b=>b.en.toLowerCase()===target||b.zh.toLowerCase()===target);
+        if(idx<0)idx=list.findIndex(b=>b.en.toLowerCase().includes(target)||b.zh.toLowerCase().includes(target));
+        return idx;
+      };
+      // 1) Check current mode first
+      let bi=findInCurrent();
+      if(bi>=0){window.selectBody(bi,true);return {ok:true,mode:MODE,body:window.bodyLabel(bi)}}
+      // 2) Check exoplanet star match (e.g. "trappist-1e" or "trappist-1")
+      const starMatch=STARS.find(s=>{
+        const sid=s.id.toLowerCase(),sen=s.en.toLowerCase();
+        if(target===sid||target===sen||target.includes(sen))return true;
+        return (s.pl||[]).some(p=>p.en.toLowerCase()===target||p.en.toLowerCase().includes(target));
+      });
+      if(starMatch){
+        if(starMatch.id==='sun'){setMode('solar');await wait(340);bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);return {ok:true,mode:'solar',body:bi>=0?window.bodyLabel(bi):'SUN'}}
+        const wantPlanet=(starMatch.pl||[]).some(p=>p.en.toLowerCase()===target||p.en.toLowerCase().includes(target));
+        if(wantPlanet&&starMatch.pl.length){
+          setMode('exo',starMatch);await wait(340);
+          bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
+          return {ok:true,mode:'exo',body:bi>=0?window.bodyLabel(bi):starMatch.en};
+        }
+        setMode('stellar');await wait(340);
+        bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
+        return {ok:true,mode:'stellar',body:bi>=0?window.bodyLabel(bi):starMatch.en};
+      }
+      // 3) Check solar system bodies (planets/moons/dwarfs/sun)
+      const solarNames=['sun','mercury','venus','earth','moon','mars','phobos','deimos','jupiter','io','europa','ganymede','callisto','saturn','titan','uranus','neptune','triton','ceres','pluto'];
+      if(solarNames.some(n=>n===target||n.includes(target)||target.includes(n))){
+        if(MODE!=='solar'){setMode('solar');await wait(340)}
+        bi=findInCurrent();
+        if(bi>=0){window.selectBody(bi,true);return {ok:true,mode:'solar',body:window.bodyLabel(bi)}}
+      }
+      // 4) Check outer scales (group/mw/super/cosmic)
+      for(const m of ['group','mw','super','cosmic']){
+        if((m==='group'&&(target.includes('andromeda')||target.includes('milky')||target.includes('triangulum')||target.includes('lmc')||target.includes('smc')))||
+           (m==='mw'&&(target.includes('sagittarius')||target.includes('orion')||target.includes('crab')||target.includes('carina')||target.includes('helix')))||
+           (m==='super'&&(target.includes('virgo')||target.includes('centaurus')))||
+           (m==='cosmic'&&target.includes('coma'))){
+          setMode(m);await wait(340);
+          bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
+          return {ok:true,mode:m,body:bi>=0?window.bodyLabel(bi):m};
+        }
+      }
+      return {ok:false,error:'Could not find celestial body: '+rawName,currentMode:MODE,availableInMode:window.__bodyList().map(b=>b.en)};
+    }
+  };
   window.__focusState=()=>({mode:MODE,focusBi,focusZoom:+focusZoom.toFixed(2),scale:+sphereScale.toFixed(2),rig:+(rig?rig.scale.x:0).toFixed(2),sel:selIdx});
   window.resetView=function(){
     cancelBodyFlight();stopTour();palmCoasting=false;
@@ -3951,6 +4096,252 @@ function runLoop(landmarker){
   frame();
 }
 runLoop(null);
+</script>
+<script type="module">
+/* =====================================================================
+   Gemini 4 Live Voice Controller (BYOK, v1beta WebSocket)
+   Connects directly from browser to models/gemini-4-live with real-time
+   16kHz PCM mic streaming, 24kHz PCM gapless playback, barge-in, and
+   function calling to fly to any planet, moon, star, or galaxy.
+===================================================================== */
+(function(){
+  const KEY_STORAGE='solarAtlasGeminiKey';
+  const MODEL='models/gemini-4-live';
+  const voiceBtn=document.getElementById('voiceBtn');
+  const voiceKeyBtn=document.getElementById('voiceKeyBtn');
+  const voiceHud=document.getElementById('voiceHud');
+  const voiceState=document.getElementById('voiceState');
+  const voiceLog=document.getElementById('voiceLog');
+  const voiceStop=document.getElementById('voiceStop');
+  const voiceTextForm=document.getElementById('voiceTextForm');
+  const voiceTextIn=document.getElementById('voiceTextIn');
+  const voiceModal=document.getElementById('voiceModal');
+  const voiceKeyIn=document.getElementById('voiceKeyIn');
+  const voiceKeyErr=document.getElementById('voiceKeyErr');
+  const voiceCancel=document.getElementById('voiceCancel');
+  const voiceClear=document.getElementById('voiceClear');
+  const voiceConnect=document.getElementById('voiceConnect');
+
+  let ws=null,micStream=null,inCtx=null,inProc=null,inSrc=null;
+  let outCtx=null,nextPlayAt=0,activeSources=[],setupDone=false;
+
+  const getKey=()=>{try{return localStorage.getItem(KEY_STORAGE)||''}catch(e){return ''}};
+  const setKey=k=>{try{if(k)localStorage.setItem(KEY_STORAGE,k);else localStorage.removeItem(KEY_STORAGE)}catch(e){}};
+
+  function setStatus(label,logTxt){
+    voiceState.textContent=label;
+    if(logTxt!=null)voiceLog.textContent=logTxt;
+  }
+  function openModal(errMsg=''){
+    voiceKeyIn.value=getKey();
+    voiceKeyErr.textContent=errMsg;
+    voiceModal.classList.add('on');
+    setTimeout(()=>voiceKeyIn.focus(),30);
+  }
+  function closeModal(){voiceModal.classList.remove('on');voiceKeyErr.textContent=''}
+
+  function stopPlayback(){
+    for(const s of activeSources){try{s.stop()}catch(e){}}
+    activeSources=[];
+    if(outCtx)nextPlayAt=outCtx.currentTime;
+  }
+  function playPcm24k(b64){
+    try{
+      if(!outCtx){const AC=window.AudioContext||window.webkitAudioContext;outCtx=new AC({sampleRate:24000});nextPlayAt=outCtx.currentTime}
+      if(outCtx.state==='suspended')outCtx.resume().catch(()=>{});
+      const bin=atob(b64),len=bin.length>>1;
+      if(!len)return;
+      const buf=outCtx.createBuffer(1,len,24000);
+      const ch=buf.getChannelData(0);
+      for(let i=0;i<len;i++){
+        let lo=bin.charCodeAt(i*2),hi=bin.charCodeAt(i*2+1);
+        let v=(hi<<8)|lo;if(v>=32768)v-=65536;
+        ch[i]=v/32768;
+      }
+      const src=outCtx.createBufferSource();
+      src.buffer=buf;src.connect(outCtx.destination);
+      const startAt=Math.max(outCtx.currentTime+0.01,nextPlayAt);
+      src.start(startAt);nextPlayAt=startAt+buf.duration;
+      activeSources.push(src);
+      src.onended=()=>{const idx=activeSources.indexOf(src);if(idx>=0)activeSources.splice(idx,1)};
+    }catch(e){}
+  }
+
+  function floatTo16kPcmBase64(float32,srcRate){
+    const ratio=srcRate/16000;
+    const outLen=Math.max(1,Math.floor(float32.length/ratio));
+    const bytes=new Uint8Array(outLen*2);
+    for(let i=0;i<outLen;i++){
+      const s=Math.max(-1,Math.min(1,float32[Math.floor(i*ratio)]||0));
+      const v=s<0?Math.round(s*32768):Math.round(s*32767);
+      bytes[i*2]=v&255;bytes[i*2+1]=(v>>8)&255;
+    }
+    let bin='';for(let i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  async function startMic(){
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    const AC=window.AudioContext||window.webkitAudioContext;
+    inCtx=new AC();
+    inSrc=inCtx.createMediaStreamSource(micStream);
+    inProc=inCtx.createScriptProcessor(4096,1,1);
+    inProc.onaudioprocess=e=>{
+      if(!ws||ws.readyState!==WebSocket.OPEN||!setupDone)return;
+      const b64=floatTo16kPcmBase64(e.inputBuffer.getChannelData(0),inCtx.sampleRate);
+      ws.send(JSON.stringify({realtimeInput:{audio:{data:b64,mimeType:'audio/pcm;rate=16000'}}}));
+    };
+    const mute=inCtx.createGain();mute.gain.value=0;
+    inSrc.connect(inProc);inProc.connect(mute);mute.connect(inCtx.destination);
+  }
+
+  function disconnect(msg){
+    setupDone=false;
+    if(ws){try{ws.close()}catch(e){} ws=null}
+    if(inProc){try{inProc.disconnect()}catch(e){} inProc=null}
+    if(inSrc){try{inSrc.disconnect()}catch(e){} inSrc=null}
+    if(inCtx){try{inCtx.close()}catch(e){} inCtx=null}
+    if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}
+    stopPlayback();
+    voiceBtn.classList.remove('live','busy');
+    voiceBtn.textContent='VOICE AI';
+    if(msg){setStatus('DISCONNECTED',msg);setTimeout(()=>{if(!ws)voiceHud.classList.remove('on')},2200)}
+    else voiceHud.classList.remove('on');
+  }
+
+  const TOOLS=[{
+    functionDeclarations:[
+      {
+        name:'go_to_body',
+        description:'Fly and focus the camera on a celestial body: Sun, planets (Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune), moons (Moon, Phobos, Deimos, Io, Europa, Ganymede, Callisto, Titan, Triton), dwarf planets (Ceres, Pluto), nearby stars/exoplanets (TRAPPIST-1, TRAPPIST-1e, Proxima Centauri, Sirius), or galaxies (Milky Way, Andromeda).',
+        parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'Name of the celestial body in English, Indonesian, or Chinese (e.g. Saturn, Moon, Earth, TRAPPIST-1e, Andromeda).'}},required:['name']}
+      },
+      {
+        name:'set_scale',
+        description:'Switch the cosmic zoom scale of the atlas.',
+        parameters:{type:'OBJECT',properties:{scale:{type:'STRING',enum:['solar','stellar','mw','group','super','cosmic'],description:'solar=Solar System, stellar=Nearby Stars, mw=Milky Way, group=Local Group, super=Virgo Supercluster, cosmic=Cosmic Web'}},required:['scale']}
+      },
+      {
+        name:'toggle_layer',
+        description:'Toggle a display layer or mode in the Solar Atlas.',
+        parameters:{type:'OBJECT',properties:{layer:{type:'STRING',enum:['moons','dwarfs','names','realorb','tour','time'],description:'moons, dwarfs, names, realorb (true linear orbit distances), tour (auto tour), or time (cycle time speed)'}},required:['layer']}
+      },
+      {
+        name:'reset_view',
+        description:'Reset the camera back to the default panorama view.',
+        parameters:{type:'OBJECT',properties:{}}
+      }
+    ]
+  }];
+
+  async function runTool(fc){
+    const nav=window.__voiceNav;
+    const args=fc.args||{};
+    try{
+      if(fc.name==='go_to_body')return await nav.goToBody(args.name);
+      if(fc.name==='set_scale'){window.__setMode(args.scale);return {ok:true,scale:args.scale}}
+      if(fc.name==='toggle_layer'){nav.fireAct(args.layer);return {ok:true,toggled:args.layer}}
+      if(fc.name==='reset_view'){window.resetView();return {ok:true}}
+      return {ok:false,error:'Unknown tool: '+fc.name};
+    }catch(e){return {ok:false,error:String(e)}}
+  }
+
+  async function connect(apiKey){
+    if(ws)disconnect();
+    const key=(apiKey||getKey()).trim();
+    if(!key){openModal('Please enter a Gemini API key.');return}
+    setKey(key);closeModal();
+    voiceBtn.classList.add('busy');voiceBtn.textContent='CONNECTING…';
+    voiceHud.classList.add('on');
+    setStatus('GEMINI 4 LIVE · CONNECTING','Requesting microphone & connecting to gemini-4-live…');
+    try{
+      await startMic();
+    }catch(e){
+      disconnect('Microphone permission denied: '+e.message);
+      return;
+    }
+    const url='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key);
+    ws=new WebSocket(url);
+    ws.onopen=()=>{
+      ws.send(JSON.stringify({
+        setup:{
+          model:MODEL,
+          generationConfig:{responseModalities:['AUDIO']},
+          systemInstruction:{parts:[{text:'You are the voice guide for Solar Atlas, an interactive 3D solar system and universe explorer. Reply concisely and warmly in the user\'s language (Indonesian, English, or Chinese). Whenever the user asks to visit, look at, zoom to, or explore any planet, moon, star, exoplanet, galaxy, scale, or layer, immediately call the appropriate tool (go_to_body, set_scale, toggle_layer, reset_view) and briefly share one interesting NASA fact about the destination.'}]},
+          tools:TOOLS,
+          inputAudioTranscription:{},
+          outputAudioTranscription:{}
+        }
+      }));
+    };
+    ws.onmessage=async ev=>{
+      let msg;
+      try{msg=JSON.parse(typeof ev.data==='string'?ev.data:await ev.data.text())}catch(e){return}
+      if(msg.setupComplete){
+        setupDone=true;
+        voiceBtn.classList.remove('busy');voiceBtn.classList.add('live');voiceBtn.textContent='VOICE: LIVE';
+        setStatus('GEMINI 4 LIVE · LISTENING','Listening… try "Bawa aku ke Saturnus" or "Go to Moon"');
+        return;
+      }
+      if(msg.toolCall&&Array.isArray(msg.toolCall.functionCalls)){
+        const responses=[];
+        for(const fc of msg.toolCall.functionCalls){
+          setStatus('GEMINI 4 LIVE · ACTION',fc.name+'('+JSON.stringify(fc.args||{})+')');
+          const res=await runTool(fc);
+          responses.push({id:fc.id,name:fc.name,response:res});
+        }
+        if(ws&&ws.readyState===WebSocket.OPEN){
+          ws.send(JSON.stringify({toolResponse:{functionResponses:responses}}));
+        }
+      }
+      const sc=msg.serverContent;
+      if(!sc)return;
+      if(sc.interrupted){stopPlayback();setStatus('GEMINI 4 LIVE · LISTENING',null)}
+      if(sc.modelTurn&&Array.isArray(sc.modelTurn.parts)){
+        for(const part of sc.modelTurn.parts){
+          if(part.inlineData&&part.inlineData.data){
+            setStatus('GEMINI 4 LIVE · SPEAKING',null);
+            playPcm24k(part.inlineData.data);
+          }
+        }
+      }
+      if(sc.inputTranscription&&sc.inputTranscription.text){
+        voiceLog.textContent='You: '+sc.inputTranscription.text;
+      }
+      if(sc.outputTranscription&&sc.outputTranscription.text){
+        voiceLog.textContent='Gemini: '+sc.outputTranscription.text;
+      }
+      if(sc.turnComplete){setStatus('GEMINI 4 LIVE · LISTENING',null)}
+    };
+    ws.onerror=()=>{setStatus('GEMINI 4 LIVE · ERROR','Connection error — check API key & network')};
+    ws.onclose=ev=>{
+      if(ws){
+        const reason=ev.reason?(' ('+ev.reason+')'):(ev.code!==1000?' (code '+ev.code+')':'');
+        disconnect('Session closed'+reason);
+      }
+    };
+  }
+
+  voiceBtn.addEventListener('click',()=>{
+    if(ws){disconnect('Disconnected');return}
+    const k=getKey();
+    if(k)connect(k);else openModal();
+  });
+  voiceKeyBtn.addEventListener('click',()=>openModal());
+  voiceStop.addEventListener('click',()=>disconnect('Disconnected'));
+  voiceCancel.addEventListener('click',closeModal);
+  voiceClear.addEventListener('click',()=>{setKey('');voiceKeyIn.value='';voiceKeyErr.textContent='API key cleared.'});
+  voiceConnect.addEventListener('click',()=>connect(voiceKeyIn.value));
+  voiceKeyIn.addEventListener('keydown',e=>{if(e.key==='Enter')connect(voiceKeyIn.value);if(e.key==='Escape')closeModal()});
+  voiceTextForm.addEventListener('submit',e=>{
+    e.preventDefault();
+    const txt=voiceTextIn.value.trim();
+    if(!txt||!ws||ws.readyState!==WebSocket.OPEN||!setupDone)return;
+    ws.send(JSON.stringify({realtimeInput:{text:txt}}));
+    voiceLog.textContent='You: '+txt;
+    voiceTextIn.value='';
+  });
+})();
 </script>
 </body>
 </html>
