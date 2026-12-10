@@ -1584,7 +1584,8 @@ const veil=document.getElementById('veil');
   function orbOfOuter(){return 1.05+3.55}
   const rOf=d=>0.055+0.135*(Math.log10(d)-3.688)/(5.155-3.688)*2.2;
   const orbOf=km=>1.05+3.55*(Math.log10(km)-1.76)/(3.655-1.76);
-  const rMoon=d=>Math.max(0.028,0.028+0.075*(Math.log10(d)-1.2)/2.5);
+  // 衛星半徑依母行星真實直徑比例縮放(如月球=地球的 27%),極小衛星保留可視下限以免看不見也點不到
+  const rMoon=(d,parPr,parD)=>d<100?(0.009+0.003*Math.min(1,d/25)):Math.max(parPr*(d/parD),0.015+0.012*(d/5262));
   function buildSolar(){
     if(solarCache)return solarCache;
     const g=new THREE.Group();
@@ -1619,7 +1620,8 @@ const veil=document.getElementById('veil');
     PLANETS.forEach((p,i)=>{
       const orbR=orbOf(p.distN);
       const line=addOrbitLine(orbR,g,0.16);
-      const pr=rOf(parseFloat(p.diam.replace(/,/g,'')));
+      const pDiam=parseFloat(p.diam.replace(/,/g,''));
+      const pr=rOf(pDiam);
       const pivot=new THREE.Group();g.add(pivot);
       const anchor=new THREE.Group();anchor.position.x=orbR;pivot.add(anchor);
       const mesh=new THREE.Mesh(new THREE.SphereGeometry(pr,48,32),
@@ -1651,15 +1653,17 @@ const veil=document.getElementById('veil');
          那個塌陷正是太陽系真正的樣子(NASA Eyes / Solar System Scope 都用這招講尺度)。 */
       refs.bodies[bi].orbVis=orbR;
       refs.bodies[bi].orbReal=ORB_OUTER*(p.distN/NEPTUNE_DIST);
-      planetByI[p.id]={anchor:anchor,pr:pr,bi:bi};
+      planetByI[p.id]={anchor:anchor,pr:pr,diam:pDiam,bi:bi};
     });
     // 衛星(繞母行星)
     MOONS.forEach(m=>{
       const par=planetByI[m.parent];
       const sibs=MOONS.filter(x=>x.parent===m.parent).sort((a,b)=>a.distPN-b.distPN);
       const rank=sibs.indexOf(sibs.find(x=>x.id===m.id));
-      const mOrbR=par.pr*2.1+ (rank+1)*par.pr*0.85;
-      const mr=(m.diam.includes('×'))?0.026:rMoon(parseFloat(m.diam.replace(/,/g,'')));
+      // 衛星軌道半徑依母星與衛星數收緊(土星保留環外空間),避免木星衛星群外溢撞進火星/地球軌道
+      const mOrbR=m.parent==='saturn'?par.pr*(2.55+rank*0.28):par.pr*((sibs.length>=4?1.32:1.55)+rank*(sibs.length>=4?0.24:0.42));
+      const mDiam=m.diam.includes('×')?m.diam.split('×').reduce((s,v)=>s+parseFloat(v),0)/m.diam.split('×').length:parseFloat(m.diam.replace(/,/g,''));
+      const mr=rMoon(mDiam,par.pr,par.diam);
       const mPivot=new THREE.Group();par.anchor.add(mPivot);
       mPivot.rotation.y=rank*1.9;
       const mline=addOrbitLine(mOrbR,mPivot,0.12);
