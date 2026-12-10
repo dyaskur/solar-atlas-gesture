@@ -1660,8 +1660,8 @@ const veil=document.getElementById('veil');
       const par=planetByI[m.parent];
       const sibs=MOONS.filter(x=>x.parent===m.parent).sort((a,b)=>a.distPN-b.distPN);
       const rank=sibs.indexOf(sibs.find(x=>x.id===m.id));
-      // 衛星軌道半徑依母星與衛星數收緊(土星保留環外空間),避免木星衛星群外溢撞進火星/地球軌道
-      const mOrbR=m.parent==='saturn'?par.pr*(2.55+rank*0.28):par.pr*((sibs.length>=4?1.32:1.55)+rank*(sibs.length>=4?0.24:0.42));
+      // 衛星軌道半徑:內圈避開母星大氣與光暈(>1.55*pr),外圈不外溢撞進鄰近行星軌道(土星留環外空間)
+      const mOrbR=m.parent==='saturn'?par.pr*(2.55+rank*0.28):par.pr*((sibs.length>=4?1.60:2.05)+rank*(sibs.length>=4?0.22:0.45));
       const mDiam=m.diam.includes('×')?m.diam.split('×').reduce((s,v)=>s+parseFloat(v),0)/m.diam.split('×').length:parseFloat(m.diam.replace(/,/g,''));
       const mr=rMoon(mDiam,par.pr,par.diam);
       const mPivot=new THREE.Group();par.anchor.add(mPivot);
