@@ -2659,6 +2659,7 @@ const veil=document.getElementById('veil');
     goToBody:async function(rawName){
       const q=String(rawName||'').trim().toLowerCase();
       if(!q)return {ok:false,error:'Empty body name'};
+      const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g,'');
       const ALIAS={
         'matahari':'sun','surya':'sun','太阳':'sun','太陽':'sun',
         'merkurius':'mercury','水星':'mercury',
@@ -2672,34 +2673,44 @@ const veil=document.getElementById('veil');
         'neptunus':'neptune','neptune':'neptune','海王星':'neptune',
         'pluto':'pluto','冥王星':'pluto','ceres':'ceres','穀神星':'ceres',
         'bima sakti':'milky way','galaksi bima sakti':'milky way','銀河系':'milky way',
-        'andromeda':'andromeda','仙女座':'andromeda'
+        'andromeda':'andromeda','仙女座':'andromeda',
+        'proxima b':'proxima cen b','proxima centauri b':'proxima cen b',
+        'proxima d':'proxima cen d','proxima centauri d':'proxima cen d',
+        'epsilon eridani b':'eps eri b','epsilon indi a b':'eps ind a b',
+        'tau ceti f':'tau cet f','tau ceti g':'tau cet g','tau ceti h':'tau cet h'
       };
       const target=ALIAS[q]||q;
+      const tNorm=norm(target);
       const wait=ms=>new Promise(r=>setTimeout(r,ms));
       const findInCurrent=()=>{
         const list=window.__bodyList();
-        let idx=list.findIndex(b=>b.en.toLowerCase()===target||b.zh.toLowerCase()===target);
-        if(idx<0)idx=list.findIndex(b=>b.en.toLowerCase().includes(target)||b.zh.toLowerCase().includes(target));
+        let idx=list.findIndex(b=>norm(b.en)===tNorm||norm(b.zh)===tNorm);
+        if(idx<0)idx=list.findIndex(b=>norm(b.en).includes(tNorm)||norm(b.zh).includes(tNorm));
         return idx;
       };
+      // 0) Generic "exoplanet" / "eksoplanet" request -> open TRAPPIST-1 exoplanet system directly
+      if(tNorm==='exoplanet'||tNorm==='eksoplanet'||tNorm==='exoplanets'||tNorm==='系外行星'){
+        const tr=STARS.find(s=>s.id==='trappist1')||STARS.find(s=>s.pl&&s.pl.length);
+        if(tr){setMode('exo',tr);await wait(360);return {ok:true,mode:'exo',body:tr.en,planets:tr.pl.map(p=>p.n)}}
+      }
       // 1) Check current mode first
       let bi=findInCurrent();
       if(bi>=0){window.selectBody(bi,true);return {ok:true,mode:MODE,body:window.bodyLabel(bi)}}
-      // 2) Check exoplanet star match (e.g. "trappist-1e" or "trappist-1")
+      // 2) Check exoplanet or star match (e.g. "TRAPPIST-1e", "Proxima b", "Barnard d", "Sirius")
+      const plName=p=>String(p&&(p.n||p.en)||'');
       const starMatch=STARS.find(s=>{
-        const sid=s.id.toLowerCase(),sen=s.en.toLowerCase();
-        if(target===sid||target===sen||target.includes(sen))return true;
-        return (s.pl||[]).some(p=>p.en.toLowerCase()===target||p.en.toLowerCase().includes(target));
+        if(norm(s.id)===tNorm||norm(s.en)===tNorm||norm(s.zh)===tNorm)return true;
+        if(norm(s.en).includes(tNorm)||tNorm.includes(norm(s.en)))return true;
+        return (s.pl||[]).some(p=>{const pn=norm(plName(p));return pn===tNorm||pn.includes(tNorm)||tNorm.includes(pn)});
       });
       if(starMatch){
-        if(starMatch.id==='sun'){setMode('solar');await wait(340);bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);return {ok:true,mode:'solar',body:bi>=0?window.bodyLabel(bi):'SUN'}}
-        const wantPlanet=(starMatch.pl||[]).some(p=>p.en.toLowerCase()===target||p.en.toLowerCase().includes(target));
-        if(wantPlanet&&starMatch.pl.length){
-          setMode('exo',starMatch);await wait(340);
+        const matchedPl=(starMatch.pl||[]).find(p=>{const pn=norm(plName(p));return pn===tNorm||pn.includes(tNorm)||tNorm.includes(pn)});
+        if(matchedPl||(starMatch.pl&&starMatch.pl.length&&(tNorm.includes('trappist')||tNorm.includes('exo')))){
+          setMode('exo',starMatch);await wait(380);
           bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
-          return {ok:true,mode:'exo',body:bi>=0?window.bodyLabel(bi):starMatch.en};
+          return {ok:true,mode:'exo',body:bi>=0?window.bodyLabel(bi):starMatch.en,planets:starMatch.pl.map(p=>p.n)};
         }
-        setMode('stellar');await wait(340);
+        setMode('stellar');await wait(380);
         bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
         return {ok:true,mode:'stellar',body:bi>=0?window.bodyLabel(bi):starMatch.en};
       }
