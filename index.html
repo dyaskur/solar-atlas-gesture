@@ -1492,7 +1492,7 @@ const veil=document.getElementById('veil');
   const tex=f=>{const t=texLoader.load('tex/'+f);
     if(THREE.SRGBColorSpace!==undefined)t.colorSpace=THREE.SRGBColorSpace;
     else if(THREE.sRGBEncoding!==undefined)t.encoding=THREE.sRGBEncoding;
-    t.anisotropy=Math.min(4,renderer3.capabilities.getMaxAnisotropy());return t};
+    t.anisotropy=Math.min(8,renderer3.capabilities.getMaxAnisotropy());return t};
   if(renderer3.outputColorSpace!==undefined&&THREE.SRGBColorSpace!==undefined)renderer3.outputColorSpace=THREE.SRGBColorSpace;
   else if(renderer3.outputEncoding!==undefined&&THREE.sRGBEncoding!==undefined)renderer3.outputEncoding=THREE.sRGBEncoding;
 
@@ -1581,7 +1581,7 @@ const veil=document.getElementById('veil');
   // 銀河全景背景球(常駐)
   scene3.add(new THREE.Mesh(new THREE.SphereGeometry(60,48,32),
     new THREE.MeshBasicMaterial({map:tex('2k_stars_milky_way.jpg'),side:THREE.BackSide,depthWrite:false})));
-  scene3.add(new THREE.AmbientLight(0x8899aa,0.85));
+  scene3.add(new THREE.AmbientLight(0x7c90ab,0.38));
   rig=new THREE.Group();scene3.add(rig);
 
   const glowSprite=(color,size)=>{ // 柔光貼片(恆星/星系亮點用)
@@ -1654,26 +1654,40 @@ const veil=document.getElementById('veil');
   /* ---------- 太陽系場景 ---------- */
   const NEPTUNE_DIST=4495.1;          // 海王星日距 ×10⁶ km(NASA NSSDC)
   const ORB_OUTER=orbOfOuter();       // 可視模式下海王星的軌道半徑,真實模式沿用它當外緣
-  function orbOfOuter(){return 1.05+3.55}
-  const rOf=d=>0.055+0.135*(Math.log10(d)-3.688)/(5.155-3.688)*2.2;
-  const orbOf=km=>1.05+3.55*(Math.log10(km)-1.76)/(3.655-1.76);
+  function orbOfOuter(){return 1.12+3.68}
+  /* 行星半徑採冪次縮放(d^0.88),拉開氣態巨行星(木/土)、冰巨行星(天王/海王)與類地行星的層級,
+     不再因純 log10 把木星、土星、海王星壓成幾乎一樣大;土星極扁且帶寬環,按體積等效半徑略收 */
+  const rOf=(d,id)=>{
+    const base=0.032+0.363*Math.pow(Math.max(0,d-950)/(142984-950),0.88);
+    return id==='saturn'?base*0.90:base;
+  };
+  const orbOf=km=>1.12+3.68*(Math.log10(km)-1.76)/(3.655-1.76);
   // 衛星半徑依母行星真實直徑比例縮放(如月球=地球的 27%),極小衛星保留可視下限以免看不見也點不到
-  const rMoon=(d,parPr,parD)=>d<100?(0.009+0.003*Math.min(1,d/25)):Math.max(parPr*(d/parD),0.015+0.012*(d/5262));
+  const rMoon=(d,parPr,parD)=>d<100?parPr*(0.11+0.04*Math.min(1,d/25)):Math.max(parPr*(d/parD),0.013+0.010*(d/5262));
+  // 真實自轉軸傾角(度,NASA NSSDC)
+  const OBLIQ={mercury:0.03,venus:177.4,earth:23.44,mars:25.19,jupiter:3.13,saturn:26.73,uranus:97.77,neptune:28.32};
   function buildSolar(){
     if(solarCache)return solarCache;
     const g=new THREE.Group();
     const refs={bodies:[],moonNodes:[],dwarfNodes:[]};
-    const seg=96;
-    // 太陽
+    const seg=112;
+    const maxAniso=Math.min(8,renderer3.capabilities.getMaxAnisotropy());
+    const setSrgb=t=>{if(THREE.SRGBColorSpace!==undefined)t.colorSpace=THREE.SRGBColorSpace;else if(THREE.sRGBEncoding!==undefined)t.encoding=THREE.sRGBEncoding;t.anisotropy=maxAniso;t.userData.keepAlive=true;return t};
+    const setLin=t=>{t.anisotropy=maxAniso;t.userData.keepAlive=true;return t};
+    const mkRng=seed=>{let s=(seed*2654435761)>>>0||4242;return ()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296}};
+
+    // 太陽(半徑 0.45 明確大於木星 0.395,加上低衰減 PointLight 讓外行星也有清晰日照立體感)
     const sun=new THREE.Group();
-    sun.add(new THREE.Mesh(new THREE.SphereGeometry(0.34,48,32),new THREE.MeshBasicMaterial({map:tex('2k_sun.jpg')})));
+    sun.add(new THREE.Mesh(new THREE.SphereGeometry(0.45,56,36),new THREE.MeshBasicMaterial({map:tex('2k_sun.jpg')})));
     for(let i=0;i<3;i++){
-      const r=0.42+i*0.16;
-      sun.add(new THREE.Mesh(new THREE.SphereGeometry(r,24,18),
-        new THREE.MeshBasicMaterial({color:i?0xff9a3c:0xffc04d,transparent:true,opacity:0.13-i*0.038,blending:THREE.AdditiveBlending,depthWrite:false})));
+      const r=0.53+i*0.17;
+      sun.add(new THREE.Mesh(new THREE.SphereGeometry(r,28,20),
+        new THREE.MeshBasicMaterial({color:i?0xff9436:0xffc654,transparent:true,opacity:0.13-i*0.036,blending:THREE.AdditiveBlending,depthWrite:false})));
     }
     g.add(sun);
-    g.add(new THREE.PointLight(0xfff2cc,2.6,60));
+    // Three.js r160 PointLight 預設 decay=2 會讓木/土/天/海幾乎照不到光而只剩灰平環境光;改用柔和 decay=0.32
+    g.add(new THREE.PointLight(0xfff5e4,2.5,0,0.32));
+
     const addOrbitLine=(R,parentObj,op)=>{
       const pts=[];
       for(let j=0;j<=seg;j++){const t=2*Math.PI*j/seg;pts.push(new THREE.Vector3(R*Math.cos(t),0,R*Math.sin(t)))}
@@ -1689,38 +1703,340 @@ const veil=document.getElementById('veil');
       refs.bodies.push({card:cardData,mesh:mesh,halo:halo,hit:hit});
       return bi;
     };
+
+    /* 大氣層 Fresnel 邊緣光(常駐微亮,不隨選取開關) */
+    const mkAtmo=(r,color,op,pow)=>{
+      const m=new THREE.ShaderMaterial({uniforms:{uC:{value:new THREE.Color(color)},uO:{value:op},uP:{value:pow||2.8}},
+        vertexShader:HALO_VS,fragmentShader:HALO_FS,transparent:true,blending:THREE.AdditiveBlending,
+        depthWrite:false,depthTest:true,side:THREE.BackSide});
+      return new THREE.Mesh(new THREE.SphereGeometry(r,40,28),m);
+    };
+
+    /* 地球獨立立體雲層:信風雲帶 + 氣旋渦流,自轉略快於地表 */
+    const mkEarthClouds=pr=>{
+      const W=1024,H=512,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+      const c=cv.getContext('2d'),rnd=mkRng(77);
+      const wrap=fn=>{for(const ox of [-W,0,W])fn(ox)};
+      // 赤道輻合帶(ITCZ)與中緯度西風雲系
+      for(let i=0;i<420;i++){
+        const lat=rnd();
+        const bandBias=(Math.exp(-Math.pow((lat-0.48)/0.06,2))*0.7+Math.exp(-Math.pow((lat-0.27)/0.11,2))+Math.exp(-Math.pow((lat-0.73)/0.11,2)));
+        if(rnd()>0.28+bandBias*0.65)continue;
+        const x=rnd()*W,y=lat*H,rx=18+rnd()*62,ry=4+rnd()*14,ang=(rnd()-0.5)*0.45;
+        const a=0.14+rnd()*0.28;
+        wrap(ox=>{
+          c.save();c.translate(x+ox,y);c.rotate(ang);c.scale(1,ry/rx);
+          const gr=c.createRadialGradient(0,0,rx*0.1,0,0,rx);
+          gr.addColorStop(0,`rgba(255,255,255,${a})`);gr.addColorStop(0.6,`rgba(245,250,255,${a*0.55})`);gr.addColorStop(1,'rgba(255,255,255,0)');
+          c.fillStyle=gr;c.beginPath();c.arc(0,0,rx,0,7);c.fill();c.restore();
+        });
+      }
+      // 螺旋溫帶氣旋/颱風
+      c.strokeStyle='rgba(255,255,255,0.28)';
+      for(let i=0;i<18;i++){
+        const cx=rnd()*W,cy=(rnd()>0.5?(0.20+rnd()*0.18):(0.62+rnd()*0.18))*H,R=14+rnd()*22,hemi=cy<H/2?1:-1;
+        for(let arm=0;arm<3;arm++){
+          wrap(ox=>{
+            c.beginPath();
+            for(let k=0;k<=22;k++){
+              const t=k/22,r=2+t*R,th=arm*2.1+hemi*t*3.4;
+              const px=cx+ox+Math.cos(th)*r*1.35,py=cy+Math.sin(th)*r*0.85;
+              if(k===0)c.moveTo(px,py);else c.lineTo(px,py);
+            }
+            c.lineWidth=2.6;c.stroke();
+          });
+        }
+      }
+      const map=setSrgb(new THREE.CanvasTexture(cv));map.wrapS=THREE.RepeatWrapping;
+      return new THREE.Mesh(new THREE.SphereGeometry(pr*1.015,56,36),
+        new THREE.MeshStandardMaterial({map,transparent:true,opacity:0.78,roughness:0.9,metalness:0,depthWrite:false}));
+    };
+
+    /* 行星環系統(土星精細卡西尼/恩克環縫、天王星直立 ε 窄環、海王星亞當斯暗環、木星薄塵環) */
+    const mkPlanetRing=(id,pr)=>{
+      const cfg={
+        saturn:{rIn:1.24,rOut:2.28,op:0.94},
+        uranus:{rIn:1.45,rOut:2.05,op:0.62},
+        neptune:{rIn:1.48,rOut:1.95,op:0.34},
+        jupiter:{rIn:1.28,rOut:1.62,op:0.18}
+      }[id];
+      if(!cfg)return null;
+      const W=512,H=16,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+      const c=cv.getContext('2d'),rnd=mkRng(id.charCodeAt(0)*31);
+      for(let x=0;x<W;x++){
+        const u=x/(W-1); // 0=內緣 1=外緣
+        let r=210,g2=195,b=170,a=0;
+        if(id==='saturn'){
+          // C 環(內薄紗 0..0.20)、B 環(最亮密 0.21..0.56)、卡西尼環縫(0.565..0.625)、A 環(0.63..0.95,含恩克環縫 0.86)、F 環(0.98)
+          if(u<0.20){a=0.10+0.16*(u/0.20);r=168;g2=152;b=132}
+          else if(u<0.565){const t=(u-0.20)/0.365;a=0.72+0.25*Math.sin(t*Math.PI)+0.06*Math.sin(u*190);r=232;g2=212;b=176}
+          else if(u<0.625){a=0.04} // Cassini Division
+          else if(u<0.945){
+            const encke=Math.abs(u-0.865)<0.011;
+            a=encke?0.08:(0.54+0.12*Math.sin(u*150));r=214;g2=198;b=168;
+          }else if(u>0.972&&u<0.990){a=0.38;r=225;g2=208;b=180}
+          a*=0.92+0.08*rnd();
+        }else if(id==='uranus'){
+          // 天王星窄暗環 + 外側明亮 ε 環
+          r=182;g2=228;b=242;
+          const bands=[0.14,0.24,0.31,0.42,0.53,0.66,0.78,0.92];
+          for(let k=0;k<bands.length;k++){
+            const w=k===bands.length-1?0.024:0.011;
+            const d=Math.abs(u-bands[k]);
+            if(d<w)a=Math.max(a,(1-d/w)*(k===bands.length-1?0.85:0.36));
+          }
+        }else if(id==='neptune'){
+          // 海王星 Galle / Le Verrier / Lassell / Adams 薄環
+          r=150;g2=198;b=245;
+          for(const [p0,w,pk] of [[0.18,0.06,0.18],[0.52,0.025,0.42],[0.68,0.10,0.14],[0.90,0.022,0.58]]){
+            const d=Math.abs(u-p0);if(d<w)a=Math.max(a,(1-d/w)*pk);
+          }
+        }else{
+          // 木星薄塵主環 + 暈環
+          r=198;g2=168;b=136;
+          a=u<0.55?0.22*(u/0.55):(u<0.78?0.48*(1-Math.abs(u-0.66)/0.13):0.12*(1-u)/0.22);
+        }
+        c.fillStyle=`rgba(${r|0},${g2|0},${b|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
+        c.fillRect(x,0,1,H);
+      }
+      const rg=new THREE.RingGeometry(pr*cfg.rIn,pr*cfg.rOut,128,1);
+      const posA=rg.attributes.position,uvA=rg.attributes.uv,v3=new THREE.Vector3();
+      const r0=pr*cfg.rIn,r1=pr*cfg.rOut;
+      for(let k=0;k<posA.count;k++){v3.fromBufferAttribute(posA,k);uvA.setXY(k,(v3.length()-r0)/(r1-r0),0.5)}
+      const map=setSrgb(new THREE.CanvasTexture(cv));
+      const ring=new THREE.Mesh(rg,new THREE.MeshBasicMaterial({map,transparent:true,opacity:cfg.op,side:THREE.DoubleSide,depthWrite:false}));
+      ring.rotation.x=Math.PI/2; // 落在行星赤道面(傾角交給母層 tilt 群組統一處理)
+      return ring;
+    };
+
+    /* 載入真實 2K 行星貼圖後疊加高細節紋理(雲帶渦流/大氣條紋/海陸反光/地形凹凸貼圖) */
+    const enhancePlanet=(p,mat,pr,seed)=>{
+      const img=new Image();
+      img.onload=()=>{
+        const W=1024,H=512;
+        const cCol=document.createElement('canvas');cCol.width=W;cCol.height=H;
+        const cBmp=document.createElement('canvas');cBmp.width=W;cBmp.height=H;
+        const gC=cCol.getContext('2d'),gB=cBmp.getContext('2d');
+        gC.drawImage(img,0,0,W,H);
+        const rnd=mkRng(seed*97+13);
+        const wrap=fn=>{for(const ox of [-W,0,W])fn(ox)};
+
+        // 先疊加各行星專屬大氣/地表細節花紋,再統一抽取微對比與高度凹凸
+        if(p.id==='jupiter'){
+          // 木星:細密湍流雲帶、赤道藍灰羽狀流(festoons)與白色風暴卵
+          for(let y=0;y<H;y+=2){
+            const v=y/H,band=Math.sin(v*Math.PI*18)+0.5*Math.sin(v*Math.PI*41);
+            if(Math.abs(band)>0.55){
+              gC.fillStyle=band>0?'rgba(250,236,214,0.07)':'rgba(138,84,52,0.08)';
+              gC.fillRect(0,y,W,2);
+            }
+          }
+          for(let i=0;i<65;i++){
+            const x=rnd()*W,y=(0.16+rnd()*0.68)*H,rx=8+rnd()*26,ry=3+rnd()*7;
+            const isFestoon=Math.abs(y/H-0.5)<0.09&&rnd()>0.45;
+            wrap(ox=>{
+              gC.save();gC.translate(x+ox,y);gC.scale(1,ry/rx);
+              const gr=gC.createRadialGradient(0,0,rx*0.1,0,0,rx);
+              gr.addColorStop(0,isFestoon?'rgba(112,138,168,0.22)':'rgba(255,246,232,0.20)');
+              gr.addColorStop(1,'rgba(255,255,255,0)');
+              gC.fillStyle=gr;gC.beginPath();gC.arc(0,0,rx,0,7);gC.fill();gC.restore();
+            });
+          }
+        }else if(p.id==='saturn'){
+          // 土星:原 2k 貼圖較平,補上奶油金/琥珀/灰藍緯向噴流條紋、北極六角形波紋與白斑風暴
+          for(let y=0;y<H;y++){
+            const v=y/H;
+            const pole=v<0.11||v>0.89;
+            const w1=Math.sin(v*Math.PI*22),w2=Math.sin(v*Math.PI*53+1.2),w3=Math.cos(v*Math.PI*9);
+            if(pole){
+              gC.fillStyle=`rgba(118,132,142,${(0.26*(1-Math.min(v,1-v)/0.11)).toFixed(3)})`;
+              gC.fillRect(0,y,W,1);
+            }else{
+              const vBand=w1*0.55+w2*0.30+w3*0.25;
+              gC.fillStyle=vBand>0?`rgba(252,238,202,${(0.11*vBand).toFixed(3)})`:`rgba(156,118,74,${(0.12*-vBand).toFixed(3)})`;
+              gC.fillRect(0,y,W,1);
+            }
+          }
+          for(let i=0;i<24;i++){
+            const x=rnd()*W,y=(0.18+rnd()*0.64)*H,rx=10+rnd()*28,ry=2.5+rnd()*5;
+            wrap(ox=>{
+              gC.save();gC.translate(x+ox,y);gC.scale(1,ry/rx);
+              const gr=gC.createRadialGradient(0,0,1,0,0,rx);
+              gr.addColorStop(0,'rgba(255,248,230,0.22)');gr.addColorStop(1,'rgba(255,248,230,0)');
+              gC.fillStyle=gr;gC.beginPath();gC.arc(0,0,rx,0,7);gC.fill();gC.restore();
+            });
+          }
+        }else if(p.id==='uranus'){
+          // 天王星:原圖幾乎純色,補上淡青甲烷緯向雲帶、極區亮冠(polar hood)與高空亮雲絲
+          for(let y=0;y<H;y++){
+            const v=y/H;
+            const hood=Math.max(0,1-v/0.26);
+            const band=Math.sin(v*Math.PI*14)*0.5+Math.sin(v*Math.PI*31)*0.3;
+            if(hood>0){gC.fillStyle=`rgba(232,252,255,${(hood*hood*0.28).toFixed(3)})`;gC.fillRect(0,y,W,1)}
+            gC.fillStyle=band>0?`rgba(220,250,255,${(band*0.08).toFixed(3)})`:`rgba(84,168,188,${(-band*0.09).toFixed(3)})`;
+            gC.fillRect(0,y,W,1);
+          }
+          for(let i=0;i<16;i++){
+            const x=rnd()*W,y=(0.22+rnd()*0.56)*H,rx=14+rnd()*36,ry=1.8+rnd()*3.2;
+            wrap(ox=>{
+              gC.save();gC.translate(x+ox,y);gC.scale(1,ry/rx);
+              const gr=gC.createRadialGradient(0,0,1,0,0,rx);
+              gr.addColorStop(0,'rgba(242,255,255,0.30)');gr.addColorStop(1,'rgba(242,255,255,0)');
+              gC.fillStyle=gr;gC.beginPath();gC.arc(0,0,rx,0,7);gC.fill();gC.restore();
+            });
+          }
+        }else if(p.id==='neptune'){
+          // 海王星:深鈷藍超音速噴流帶、大暗斑渦旋與明亮甲烷卷雲條(Scooter clouds)
+          for(let y=0;y<H;y++){
+            const v=y/H,b1=Math.sin(v*Math.PI*16),b2=Math.cos(v*Math.PI*37);
+            const k=b1*0.6+b2*0.4;
+            gC.fillStyle=k>0?`rgba(110,175,255,${(k*0.10).toFixed(3)})`:`rgba(16,36,98,${(-k*0.13).toFixed(3)})`;
+            gC.fillRect(0,y,W,1);
+          }
+          // 大暗斑 + 伴隨白色高空甲烷雲
+          for(const [cx,cy,rx,ry] of [[W*0.38,H*0.61,34,17],[W*0.72,H*0.36,20,10]]){
+            const gd=gC.createRadialGradient(cx,cy,2,cx,cy,rx);
+            gd.addColorStop(0,'rgba(12,24,74,0.62)');gd.addColorStop(0.75,'rgba(24,48,125,0.32)');gd.addColorStop(1,'rgba(30,60,150,0)');
+            gC.save();gC.translate(cx,cy);gC.scale(1,ry/rx);gC.fillStyle=gd;gC.beginPath();gC.arc(0,0,rx,0,7);gC.fill();gC.restore();
+            const gw=gC.createRadialGradient(cx+4,cy-ry*0.85,1,cx+4,cy-ry*0.85,rx*0.85);
+            gw.addColorStop(0,'rgba(240,250,255,0.58)');gw.addColorStop(1,'rgba(240,250,255,0)');
+            gC.save();gC.translate(cx+4,cy-ry*0.85);gC.scale(1,0.22);gC.fillStyle=gw;gC.beginPath();gC.arc(0,0,rx*0.85,0,7);gC.fill();gC.restore();
+          }
+          for(let i=0;i<26;i++){
+            const x=rnd()*W,y=(0.18+rnd()*0.66)*H,rx=14+rnd()*44,ry=1.5+rnd()*2.6;
+            wrap(ox=>{
+              gC.save();gC.translate(x+ox,y);gC.scale(1,ry/rx);
+              const gr=gC.createRadialGradient(0,0,1,0,0,rx);
+              gr.addColorStop(0,'rgba(235,248,255,0.42)');gr.addColorStop(1,'rgba(235,248,255,0)');
+              gC.fillStyle=gr;gC.beginPath();gC.arc(0,0,rx,0,7);gC.fill();gC.restore();
+            });
+          }
+        }else if(p.id==='venus'){
+          // 金星:硫酸雲 V 字形人字波紋(chevron)
+          for(let y=0;y<H;y+=2){
+            const v=y/H,chv=Math.sin(v*Math.PI*12);
+            gC.fillStyle=chv>0?'rgba(255,232,182,0.08)':'rgba(176,126,64,0.08)';
+            gC.fillRect(0,y,W,2);
+          }
+        }
+
+        // 像素級微對比強化 + 亮度高度圖(地球同步分離海洋/陸地 roughnessMap)
+        const idCol=gC.getImageData(0,0,W,H),px=idCol.data;
+        const idBmp=gB.createImageData(W,H),bp=idBmp.data;
+        const isEarth=p.id==='earth';
+        const cRgh=isEarth?document.createElement('canvas'):null;
+        if(cRgh){cRgh.width=W;cRgh.height=H}
+        const gR=isEarth?cRgh.getContext('2d'):null;
+        const idRgh=isEarth?gR.createImageData(W,H):null,rp=idRgh?idRgh.data:null;
+        const gain=(p.id==='saturn'||p.id==='uranus')?1.18:1.14;
+
+        for(let i=0;i<px.length;i+=4){
+          let r=px[i],g2=px[i+1],b=px[i+2];
+          const lum=0.299*r+0.587*g2+0.114*b;
+          // 局部色階微拉開,讓行星花紋更銳利鮮明
+          r=Math.min(255,Math.max(0,128+(r-128)*gain));
+          g2=Math.min(255,Math.max(0,128+(g2-128)*gain));
+          b=Math.min(255,Math.max(0,128+(b-128)*gain));
+          px[i]=r;px[i+1]=g2;px[i+2]=b;
+          let hVal=lum;
+          if(isEarth){
+            const ocean=b>r*1.12&&b>g2*0.98&&lum<165;
+            const ice=lum>210;
+            const rgh=ocean?66:(ice?185:228); // 海洋光滑反光(0.26)、陸地消光(0.89)
+            rp[i]=rp[i+1]=rp[i+2]=rgh;rp[i+3]=255;
+            hVal=ocean?110:Math.min(255,126+(lum-90)*0.95);
+          }
+          bp[i]=bp[i+1]=bp[i+2]=Math.min(255,Math.max(0,hVal))|0;bp[i+3]=255;
+        }
+        gC.putImageData(idCol,0,0);
+        gB.putImageData(idBmp,0,0);
+
+        // 水星與火星在 bumpMap 上額外雕刻立體隕石坑,近看終結線陰影更寫實
+        if(p.id==='mercury'||p.id==='mars'){
+          const nC=p.id==='mercury'?210:115;
+          for(let i=0;i<nC;i++){
+            const x=rnd()*W,y=(0.06+rnd()*0.88)*H,rad=1.6+Math.pow(rnd(),2.2)*(p.id==='mercury'?15:11),rim=rad*1.25;
+            wrap(ox=>{
+              const grR=gB.createRadialGradient(x+ox,y,rad*0.72,x+ox,y,rim);
+              grR.addColorStop(0,'rgba(238,238,238,0.65)');grR.addColorStop(1,'rgba(128,128,128,0)');
+              gB.fillStyle=grR;gB.beginPath();gB.arc(x+ox,y,rim,0,7);gB.fill();
+              const grI=gB.createRadialGradient(x+ox,y,rad*0.1,x+ox,y,rad*0.9);
+              grI.addColorStop(0,'rgba(24,24,24,0.72)');grI.addColorStop(1,'rgba(128,128,128,0)');
+              gB.fillStyle=grI;gB.beginPath();gB.arc(x+ox,y,rad*0.9,0,7);gB.fill();
+            });
+          }
+        }
+
+        const colTex=setSrgb(new THREE.CanvasTexture(cCol));colTex.wrapS=THREE.RepeatWrapping;
+        const bmpTex=setLin(new THREE.CanvasTexture(cBmp));bmpTex.wrapS=THREE.RepeatWrapping;
+        const bScale={mercury:0.15,venus:0.025,earth:0.10,mars:0.14,jupiter:0.032,saturn:0.024,uranus:0.015,neptune:0.026}[p.id]||0.05;
+        mat.map=colTex;
+        mat.bumpMap=bmpTex;
+        mat.bumpScale=pr*bScale;
+        if(isEarth){
+          gR.putImageData(idRgh,0,0);
+          const rghTex=setLin(new THREE.CanvasTexture(cRgh));rghTex.wrapS=THREE.RepeatWrapping;
+          mat.roughnessMap=rghTex;mat.roughness=1.0;mat.metalness=0.04;
+        }
+        mat.needsUpdate=true;
+      };
+      img.src='tex/'+TEXF[p.id];
+    };
+
+    const ATMO_CFG={
+      venus:{c:0xffc978,r:1.08,op:0.20,p:2.6},
+      earth:{c:0x4da8ff,r:1.08,op:0.24,p:2.8},
+      mars:{c:0xe88756,r:1.06,op:0.12,p:3.2},
+      jupiter:{c:0xe6c396,r:1.04,op:0.10,p:3.6},
+      saturn:{c:0xf2d99c,r:1.045,op:0.11,p:3.5},
+      uranus:{c:0x8ef2ff,r:1.055,op:0.16,p:3.0},
+      neptune:{c:0x4b8bff,r:1.055,op:0.18,p:3.0}
+    };
+
     const planetByI={};
     PLANETS.forEach((p,i)=>{
       const orbR=orbOf(p.distN);
       const line=addOrbitLine(orbR,g,0.16);
       const pDiam=parseFloat(p.diam.replace(/,/g,''));
-      const pr=rOf(pDiam);
+      const pr=rOf(pDiam,p.id);
       const pivot=new THREE.Group();g.add(pivot);
       const anchor=new THREE.Group();anchor.position.x=orbR;pivot.add(anchor);
-      const mesh=new THREE.Mesh(new THREE.SphereGeometry(pr,48,32),
-        new THREE.MeshStandardMaterial({map:tex(TEXF[p.id]),roughness:0.95,metalness:0}));
-      anchor.add(mesh);
+      // 獨立傾角層:行星自轉、雲層與行星環沿真實自轉軸傾斜,衛星仍維持在 anchor 軌道面不亂飛
+      const tilt=new THREE.Group();
+      tilt.rotation.z=(OBLIQ[p.id]||0)*DEG;
+      anchor.add(tilt);
+      const mat=new THREE.MeshStandardMaterial({map:tex(TEXF[p.id]),roughness:p.id==='earth'?0.78:0.90,metalness:0});
+      const mesh=new THREE.Mesh(new THREE.SphereGeometry(pr,64,44),mat);
+      // 氣態巨行星真實扁率(土星 ~10%、木星 ~6.5%)
+      if(p.id==='saturn')mesh.scale.y=0.90;
+      else if(p.id==='jupiter')mesh.scale.y=0.935;
+      tilt.add(mesh);
+      enhancePlanet(p,mat,pr,i+1);
+
+      let clouds=null;
       if(p.id==='earth'){
-        mesh.add(new THREE.Mesh(new THREE.SphereGeometry(pr*1.12,32,22),
-          new THREE.MeshBasicMaterial({color:0x5fb4ff,transparent:true,opacity:0.14,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.BackSide})));
+        clouds=mkEarthClouds(pr);
+        tilt.add(clouds);
       }
-      if(p.id==='saturn'){
-        const rg=new THREE.RingGeometry(pr*1.35,pr*2.25,96,1);
-        const posA=rg.attributes.position,uvA=rg.attributes.uv,v3=new THREE.Vector3();
-        const rIn=pr*1.35,rOut=pr*2.25;
-        for(let k=0;k<posA.count;k++){v3.fromBufferAttribute(posA,k);uvA.setXY(k,(v3.length()-rIn)/(rOut-rIn),0.5)}
-        const ring=new THREE.Mesh(rg,new THREE.MeshBasicMaterial({map:tex('2k_saturn_ring_alpha.png'),transparent:true,opacity:0.9,side:THREE.DoubleSide,depthWrite:false}));
-        ring.rotation.x=Math.PI/2-0.45;mesh.add(ring);
+      if(ATMO_CFG[p.id]){
+        const ac=ATMO_CFG[p.id];
+        const atmo=mkAtmo(pr*ac.r,ac.c,ac.op,ac.p);
+        if(p.id==='saturn')atmo.scale.y=0.90;
+        else if(p.id==='jupiter')atmo.scale.y=0.935;
+        tilt.add(atmo);
       }
-      const halo=mkHalo(pr*1.55,0x7fdcff,20);
-      mesh.add(halo);
+      const ring=mkPlanetRing(p.id,pr);
+      if(ring)tilt.add(ring);
+
+      const halo=mkHalo(pr*1.55,0x7fdcff,24);
+      tilt.add(halo);
       const w=0;
       pivot.rotation.y=helioLon(p.id,simJD)*DEG;   // 真實日心黃經
       const card={zh:p.zh,en:p.en,tags:[1,2],feat:lz(()=>L(p.feat,FEAT_EN[p.id])+(p.rot.startsWith('-')?T('retro'):'')),src:lz(()=>srcT(SRC_NSSDC)+T('ephemSrc')),
         rows:lz(()=>[['直徑',p.diam+' km'],['質量',p.mass+' ×10²⁴ kg'],['日距',p.dist+' ×10⁶ km'],['公轉週期',p.orbit+' 天'],['自轉週期',p.rot+' 小時'],['平均溫度',p.temp+' °C'],['衛星數',p.moons],['日心黃經',helioLon(p.id,simJD).toFixed(1)+'°']])};
-      const bi=mkBody(card,mesh,halo,Math.max(pr*2.4,0.22));
+      const bi=mkBody(card,mesh,halo,Math.max(pr*2.4,0.20));
       refs.bodies[bi].pivot=pivot;refs.bodies[bi].anchor=anchor;refs.bodies[bi].w=w;refs.bodies[bi].line=line;
-      refs.bodies[bi].pr=pr;refs.bodies[bi].isPlanet=true;refs.bodies[bi].pid=p.id;
+      refs.bodies[bi].pr=pr;refs.bodies[bi].isPlanet=true;refs.bodies[bi].pid=p.id;refs.bodies[bi].clouds=clouds;
       /* 真實距離比例用:記下這顆的「可視(對數壓縮)軌道半徑」與「真實線性比例軌道半徑」。
          真實值以海王星軌道對齊同一個外緣,所以切換時最外圈不動、內圈才會塌向太陽——
          那個塌陷正是太陽系真正的樣子(NASA Eyes / Solar System Scope 都用這招講尺度)。 */
@@ -1806,7 +2122,7 @@ const veil=document.getElementById('veil');
           gB.fillStyle=rnd()>0.5?'rgba(175,175,175,0.3)':'rgba(85,85,85,0.3)';gB.fillRect(x,y,sz,sz);
         }
       }
-      const map=new THREE.CanvasTexture(cCol),bump=new THREE.CanvasTexture(cBmp);
+      const map=setSrgb(new THREE.CanvasTexture(cCol)),bump=setLin(new THREE.CanvasTexture(cBmp));
       map.wrapS=bump.wrapS=THREE.RepeatWrapping;
       return {map,bump};
     };
@@ -1834,21 +2150,43 @@ const veil=document.getElementById('veil');
       refs.bodies[bi].mPivot=mPivot;refs.bodies[bi].mw=2.2/Math.max(0.3,Math.pow(m.orbitN,0.6));
       refs.moonNodes.push(mPivot,mline);
     });
-    // 矮行星
+    // 矮行星(穀神星隕石坑與歐卡托亮斑、冥王星湯博區氮冰心形平原與暗紅赤道帶)
     DWARFS.forEach((d,i)=>{
       const orbR=orbOf(d.distN);
       const line=addOrbitLine(orbR,g,0.10);
       line.material.color.setHex(0xffb347);
-      const pr=Math.max(0.045,rOf(parseFloat(d.diam.replace(/,/g,''))));
+      const pr=rOf(parseFloat(d.diam.replace(/,/g,'')),d.id);
       const pivot=new THREE.Group();g.add(pivot);pivot.rotation.y=helioLon(d.id,simJD)*DEG;
-      const mesh=new THREE.Mesh(new THREE.SphereGeometry(pr,24,18),
-        new THREE.MeshStandardMaterial({color:d.color,roughness:0.9,metalness:0}));
+      const maps=mkMoonMaps({id:d.id,color:d.color},91+i);
+      if(d.id==='pluto'){
+        // 冥王星代表性的心形冰原(Tombaugh Regio)與克蘇魯暗紅帶
+        const gC=maps.map.image.getContext('2d'),W=maps.map.image.width,H=maps.map.image.height;
+        const grDark=gC.createRadialGradient(W*0.32,H*0.56,12,W*0.32,H*0.56,95);
+        grDark.addColorStop(0,'rgba(92,46,34,0.72)');grDark.addColorStop(1,'rgba(92,46,34,0)');
+        gC.fillStyle=grDark;gC.beginPath();gC.arc(W*0.32,H*0.56,95,0,7);gC.fill();
+        for(const [ox,oy,rx,ry] of [[-16,-6,26,34],[16,-4,24,30]]){
+          gC.save();gC.translate(W*0.60+ox,H*0.50+oy);gC.scale(1,ry/rx);
+          const gh=gC.createRadialGradient(0,0,4,0,0,rx);
+          gh.addColorStop(0,'rgba(248,238,220,0.88)');gh.addColorStop(0.75,'rgba(236,218,194,0.52)');gh.addColorStop(1,'rgba(236,218,194,0)');
+          gC.fillStyle=gh;gC.beginPath();gC.arc(0,0,rx,0,7);gC.fill();gC.restore();
+        }
+        maps.map.needsUpdate=true;
+      }else if(d.id==='ceres'){
+        // 穀神星歐卡托坑碳酸鈉亮斑(Occator faculae)
+        const gC=maps.map.image.getContext('2d'),W=maps.map.image.width,H=maps.map.image.height;
+        gC.fillStyle='rgba(245,250,255,0.9)';
+        gC.beginPath();gC.arc(W*0.48,H*0.46,3.2,0,7);gC.arc(W*0.495,H*0.465,1.8,0,7);gC.fill();
+        maps.map.needsUpdate=true;
+      }
+      setSrgb(maps.map);setLin(maps.bump);
+      const mesh=new THREE.Mesh(new THREE.SphereGeometry(pr,36,26),
+        new THREE.MeshStandardMaterial({map:maps.map,bumpMap:maps.bump,bumpScale:pr*0.14,roughness:0.92,metalness:0}));
       mesh.position.x=orbR;pivot.add(mesh);
-      const halo=mkHalo(pr*1.8,0xffb347,14);
+      const halo=mkHalo(pr*1.8,0xffb347,16);
       mesh.add(halo);
       const card={zh:d.zh,en:d.en,tags:[1,2],feat:lz(()=>L(d.feat,FEAT_EN[d.id])),src:lz(()=>srcT(d.src)+T('ephemSrcDw')),
         rows:lz(()=>[['直徑',d.diam+' km'],['質量',d.mass+' ×10²⁴ kg'],['日距',d.dist+' ×10⁶ km'],['公轉週期',d.orbit+' 天'],['自轉週期',d.rot+' 小時'],['平均溫度',d.temp+' °C'],['衛星數',d.moons],['日心黃經',helioLon(d.id,simJD).toFixed(1)+'°']])};
-      const bi=mkBody(card,mesh,halo,Math.max(pr*2.6,0.16));
+      const bi=mkBody(card,mesh,halo,Math.max(pr*2.6,0.14));
       refs.bodies[bi].pivot=pivot;refs.bodies[bi].w=0;refs.bodies[bi].pid=d.id;
       refs.dwarfNodes.push(pivot,line);
     });
@@ -2928,7 +3266,10 @@ const veil=document.getElementById('veil');
         // 行星/矮行星:每一幀由當下(或模擬)時間重算真實日心黃經,不做角度累加
         if(b.pivot&&b.pid)b.pivot.rotation.y=helioLon(b.pid,simJD)*DEG;
         if(b.mPivot&&orbitOn)b.mPivot.rotation.y+=b.mw*dt;   // 衛星相位為示意
-        if(b.isPlanet)b.mesh.rotation.y+=0.4*dt;
+        if(b.isPlanet){
+          b.mesh.rotation.y+=(b.pid==='venus'||b.pid==='uranus'?-0.28:0.4)*dt;
+          if(b.clouds)b.clouds.rotation.y+=0.54*dt;
+        }
       }
       const ts=document.getElementById('tstamp');
       if(ts&&nowP-lastStamp>500){lastStamp=nowP;ts.textContent=stampTxt();if(cardOpen&&!isNow())updateCard();if(window.__timeline)window.__timeline.layout()}
