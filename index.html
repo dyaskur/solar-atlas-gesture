@@ -407,6 +407,7 @@ body{touch-action:manipulation;min-height:100vh;background:radial-gradient(ellip
   <button class="ab" data-act="tour" id="tourBtn">自動導覽</button>
   <button class="ab" data-act="moons" id="moonBtn">衛星:開</button>
   <button class="ab" data-act="dwarfs" id="dwarfBtn">矮行星:開</button>
+  <button class="ab" data-act="cores" id="coreBtn">核心:關</button>
   <button class="ab" data-act="names" id="nameBtn">名稱:開</button>
   <button class="ab" data-act="time" id="timeBtn">時間:即時</button>
   <button class="ab" data-act="realorb" id="realOrbBtn">距離:可視</button>
@@ -1217,6 +1218,7 @@ const UI={
  reset:['還原','RESET'],tour:['自動導覽','AUTO TOUR'],
  moonsOn:['衛星:開','MOONS: ON'],moonsOff:['衛星:關','MOONS: OFF'],
  dwarfsOn:['矮行星:開','DWARFS: ON'],dwarfsOff:['矮行星:關','DWARFS: OFF'],
+ coresOn:['核心:開','CORE: ON'],coresOff:['核心:關','CORE: OFF'],
  namesOn:['名稱:開','NAMES: ON'],namesOff:['名稱:關','NAMES: OFF'],
  upStellar:['星際 ↑','INTERSTELLAR ↑'],upMWIn:['銀河系內 ↑','INSIDE THE GALAXY ↑'],upGalaxy:['銀河 ↑','GALAXY ↑'],
  upGroup:['星系群 ↑','LOCAL GROUP ↑'],upSuper:['超星團 ↑','SUPERCLUSTER ↑'],upCosmic:['大尺度結構 ↑','LARGE-SCALE STRUCTURE ↑'],
@@ -1432,7 +1434,7 @@ window.__panState=()=>({pan:panLocal?[+panLocal.x.toFixed(3),+panLocal.y.toFixed
 const FOCUS_FRAC=0.22;      // 目標:天體半徑佔畫面短邊 22% → 直徑 44%
 const zoomCap=()=>focusZoom>0?Math.max(7,focusZoom*3.5):7;
 window.__zoomCap=zoomCap;
-let showMoons=true,showDwarfs=true;
+let showMoons=true,showDwarfs=true,showCores=false;
 let showNames=(function(){try{return localStorage.getItem('solarAtlasNames')!=='0'}catch(e){return true}})();
 let raycaster=null,camera3=null,renderer3=null,scene3=null;
 let rig=null;               // 旋轉+縮放載體
@@ -1676,9 +1678,95 @@ const veil=document.getElementById('veil');
     const setLin=t=>{t.anisotropy=maxAniso;t.userData.keepAlive=true;return t};
     const mkRng=seed=>{let s=(seed*2654435761)>>>0||4242;return ()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296}};
 
+    /* ===== 行星與太陽內部核心剖面(3D 1/4 切開模式) =====
+       每層半徑為相對比例(外→內),配色對應真實物理結構:
+       類地行星(地殼/矽酸鹽地函/液態外核/固態鐵鎳內核)、氣態巨星(分子氫/金屬氫/高壓熱核)、
+       冰巨星(氫氦甲烷大氣/超離子冰函/岩石核心)、太陽(光球/對流層/輻射層/核融合核心)。 */
+    const CORE_DATA={
+      sun:{coreR:0.28,coreCol:0xffffff,em:0xfff2a8,
+        layers:[[1.00,'#ff8c1a'],[0.95,'#ff6a00'],[0.72,'#ffb020'],[0.44,'#ffe26a'],[0.27,'#ffffff']],
+        en:'Photosphere · Convective Zone · Radiative Zone · Nuclear Core',
+        zh:'光球層 · 對流層 · 輻射層 · 核融合核心'},
+      mercury:{coreR:0.42,coreCol:0xffe4b5,em:0xffaa44,
+        layers:[[1.00,'#9a948c'],[0.94,'#6d655d'],[0.83,'#c97b2b'],[0.60,'#f2a83b'],[0.40,'#fff0cc']],
+        en:'Thin Silicate Crust & Mantle · Molten Iron Outer Core · Solid Iron Inner Core (~85% radius)',
+        zh:'薄矽酸鹽地殼與地函 · 液態鐵外核 · 固態鐵內核(佔半徑約 85%)'},
+      venus:{coreR:0.30,coreCol:0xfff0c2,em:0xff9c38,
+        layers:[[1.00,'#d9a55b'],[0.95,'#9c5324'],[0.72,'#c9581a'],[0.52,'#f29327'],[0.29,'#fff2cc']],
+        en:'Basaltic Crust · Rocky Silicate Mantle · Liquid Iron-Nickel Core',
+        zh:'玄武岩地殼 · 岩石地函 · 液態鐵鎳核心'},
+      earth:{coreR:0.24,coreCol:0xfff6d1,em:0xffb84d,
+        layers:[[1.00,'#3b78b8'],[0.96,'#6b442a'],[0.86,'#b83c18'],[0.55,'#f08a24'],[0.24,'#fff5cc']],
+        en:'Crust · Silicate Mantle · Liquid Iron Outer Core · Solid Iron-Nickel Inner Core',
+        zh:'地殼 · 矽酸鹽地函 · 液態鐵外核 · 固態鐵鎳內核'},
+      mars:{coreR:0.34,coreCol:0xffd07a,em:0xe87c24,
+        layers:[[1.00,'#b85b37'],[0.93,'#7a3a24'],[0.78,'#9c4e2a'],[0.52,'#d97828'],[0.32,'#ffd88a']],
+        en:'Iron-Rich Basalt Crust · Silicate Mantle · Liquid Iron-Nickel-Sulfur Core',
+        zh:'富鐵玄武岩地殼 · 矽酸鹽地函 · 液態鐵鎳硫核心'},
+      jupiter:{coreR:0.18,coreCol:0xff6d3b,em:0xff4411,
+        layers:[[1.00,'#c9a684'],[0.94,'#7ad3e6'],[0.78,'#8fa3b0'],[0.50,'#b5c2cc'],[0.18,'#ff5e2b']],
+        en:'Molecular Hydrogen · Liquid Metallic Hydrogen · Dense Rock-Ice Fuzzy Core',
+        zh:'分子氫大氣 · 液態金屬氫 · 高壓岩石冰模糊核心'},
+      saturn:{coreR:0.24,coreCol:0xffd84a,em:0xffaa11,
+        layers:[[1.00,'#d9be8b'],[0.94,'#4840d4'],[0.76,'#7768eb'],[0.48,'#9e8cf5'],[0.24,'#ffe052']],
+        en:'Molecular Hydrogen · Liquid Metallic Hydrogen · Hot Rock-Ice Core',
+        zh:'分子氫大氣 · 液態金屬氫 · 高溫岩石冰核心'},
+      uranus:{coreR:0.22,coreCol:0xb5d6e6,em:0x4da6cc,
+        layers:[[1.00,'#7ed6e6'],[0.86,'#3390b8'],[0.64,'#2b649c'],[0.38,'#7c3f4a'],[0.22,'#c8dce6']],
+        en:'H₂/He/CH₄ Atmosphere · Superionic Water-Ammonia-Methane Ice Mantle · Rocky Core',
+        zh:'氫氦甲烷大氣 · 水/氨/甲烷超離子冰函 · 岩石核心'},
+      neptune:{coreR:0.24,coreCol:0xd8e8ff,em:0x6699ff,
+        layers:[[1.00,'#3e6be0'],[0.85,'#4e7ff0'],[0.64,'#73a0ff'],[0.40,'#a6c6ff'],[0.24,'#e8f1ff']],
+        en:'H₂/He/CH₄ Atmosphere · Superionic Water-Ammonia-Methane Ice Mantle · Rocky Core',
+        zh:'氫氦甲烷大氣 · 水/氨/甲烷超離子冰函 · 岩石核心'}
+    };
+    window.__CORE_DATA=CORE_DATA;
+
+    const mkCutGroup=(id,pr)=>{
+      const spec=CORE_DATA[id];if(!spec)return null;
+      const S=256,cv=document.createElement('canvas');cv.width=cv.height=S;
+      const c=cv.getContext('2d'),cx=S/2,cy=S/2,R=S/2;
+      // 由外而內畫同心剖面層,加柔和漸層與細微層界線
+      for(let i=0;i<spec.layers.length;i++){
+        const [frac,col]=spec.layers[i];
+        const nextFrac=(i+1<spec.layers.length)?spec.layers[i+1][0]:0;
+        const rad=frac*R;
+        const gr=c.createRadialGradient(cx,cy,nextFrac*R*0.92,cx,cy,rad);
+        gr.addColorStop(0,col);gr.addColorStop(0.86,col);gr.addColorStop(1,'rgba(0,0,0,0.22)');
+        c.fillStyle=col;c.beginPath();c.arc(cx,cy,rad,0,7);c.fill();
+        c.strokeStyle='rgba(0,0,0,0.28)';c.lineWidth=1.5;c.beginPath();c.arc(cx,cy,rad-0.8,0,7);c.stroke();
+      }
+      // 核心中心微光
+      const gCore=c.createRadialGradient(cx,cy,0,cx,cy,spec.coreR*R*1.15);
+      gCore.addColorStop(0,'rgba(255,255,255,0.75)');gCore.addColorStop(0.55,'rgba(255,245,210,0.22)');gCore.addColorStop(1,'rgba(255,255,255,0)');
+      c.fillStyle=gCore;c.beginPath();c.arc(cx,cy,spec.coreR*R*1.15,0,7);c.fill();
+      const map=setSrgb(new THREE.CanvasTexture(cv));
+      // 自發光材質確保切面在背陽面也能看清每一層構造
+      const wallMat=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});
+      const cg=new THREE.Group();cg.visible=false;
+      // 兩片半圓切面緊貼 SphereGeometry(phiStart=π/2, phiLength=1.5π) 的兩個切口(phi=0 與 phi=π/2)
+      const wA=new THREE.Mesh(new THREE.CircleGeometry(pr*0.998,48,Math.PI/2,Math.PI),wallMat);
+      const wB=new THREE.Mesh(new THREE.CircleGeometry(pr*0.998,48,-Math.PI/2,Math.PI),wallMat);
+      wB.rotation.y=-Math.PI/2;
+      cg.add(wA,wB);
+      // 凸出在切口中央的立體 3D 核心球
+      const coreMesh=new THREE.Mesh(
+        new THREE.SphereGeometry(pr*spec.coreR,28,20),
+        new THREE.MeshStandardMaterial({color:spec.coreCol,emissive:spec.em,emissiveIntensity:id==='sun'?1.2:0.65,roughness:0.35,metalness:0.15})
+      );
+      cg.add(coreMesh);
+      return cg;
+    };
+
     // 太陽(半徑 0.45 明確大於木星 0.395,加上低衰減 PointLight 讓外行星也有清晰日照立體感)
     const sun=new THREE.Group();
-    sun.add(new THREE.Mesh(new THREE.SphereGeometry(0.45,56,36),new THREE.MeshBasicMaterial({map:tex('2k_sun.jpg')})));
+    const sunGeoFull=new THREE.SphereGeometry(0.45,56,36);
+    const sunGeoCut=new THREE.SphereGeometry(0.45,56,36,Math.PI/2,Math.PI*1.5);
+    const sunMesh=new THREE.Mesh(sunGeoFull,new THREE.MeshBasicMaterial({map:tex('2k_sun.jpg')}));
+    const sunCutGroup=mkCutGroup('sun',0.45);
+    if(sunCutGroup)sunMesh.add(sunCutGroup);
+    sun.add(sunMesh);
+    refs.sunCore={mesh:sunMesh,geoFull:sunGeoFull,geoCut:sunGeoCut,cutGroup:sunCutGroup};
     for(let i=0;i<3;i++){
       const r=0.53+i*0.17;
       sun.add(new THREE.Mesh(new THREE.SphereGeometry(r,28,20),
@@ -2006,16 +2094,22 @@ const veil=document.getElementById('veil');
       tilt.rotation.z=(OBLIQ[p.id]||0)*DEG;
       anchor.add(tilt);
       const mat=new THREE.MeshStandardMaterial({map:tex(TEXF[p.id]),roughness:p.id==='earth'?0.78:0.90,metalness:0});
-      const mesh=new THREE.Mesh(new THREE.SphereGeometry(pr,64,44),mat);
+      const geoFull=new THREE.SphereGeometry(pr,64,44);
+      const geoCut=new THREE.SphereGeometry(pr,64,44,Math.PI/2,Math.PI*1.5);
+      const mesh=new THREE.Mesh(geoFull,mat);
+      const cutGroup=mkCutGroup(p.id,pr);
+      if(cutGroup)mesh.add(cutGroup);
       // 氣態巨行星真實扁率(土星 ~10%、木星 ~6.5%)
       if(p.id==='saturn')mesh.scale.y=0.90;
       else if(p.id==='jupiter')mesh.scale.y=0.935;
       tilt.add(mesh);
       enhancePlanet(p,mat,pr,i+1);
 
-      let clouds=null;
+      let clouds=null,cloudGeoFull=null,cloudGeoCut=null;
       if(p.id==='earth'){
         clouds=mkEarthClouds(pr);
+        cloudGeoFull=clouds.geometry;
+        cloudGeoCut=new THREE.SphereGeometry(pr*1.015,56,36,Math.PI/2,Math.PI*1.5);
         tilt.add(clouds);
       }
       if(ATMO_CFG[p.id]){
@@ -2037,6 +2131,8 @@ const veil=document.getElementById('veil');
       const bi=mkBody(card,mesh,halo,Math.max(pr*2.4,0.20));
       refs.bodies[bi].pivot=pivot;refs.bodies[bi].anchor=anchor;refs.bodies[bi].w=w;refs.bodies[bi].line=line;
       refs.bodies[bi].pr=pr;refs.bodies[bi].isPlanet=true;refs.bodies[bi].pid=p.id;refs.bodies[bi].clouds=clouds;
+      refs.bodies[bi].geoFull=geoFull;refs.bodies[bi].geoCut=geoCut;refs.bodies[bi].cutGroup=cutGroup;
+      if(clouds){refs.bodies[bi].cloudGeoFull=cloudGeoFull;refs.bodies[bi].cloudGeoCut=cloudGeoCut}
       /* 真實距離比例用:記下這顆的「可視(對數壓縮)軌道半徑」與「真實線性比例軌道半徑」。
          真實值以海王星軌道對齊同一個外緣,所以切換時最外圈不動、內圈才會塌向太陽——
          那個塌陷正是太陽系真正的樣子(NASA Eyes / Solar System Scope 都用這招講尺度)。 */
@@ -2702,6 +2798,7 @@ const veil=document.getElementById('veil');
         document.getElementById('tourBtn').style.display=(mode==='solar')?'':'none';
         document.getElementById('moonBtn').style.display=(mode==='solar')?'':'none';
         document.getElementById('dwarfBtn').style.display=(mode==='solar')?'':'none';
+        document.getElementById('coreBtn').style.display=(mode==='solar')?'':'none';
         const up=document.getElementById('upBtn');
         up.textContent=UPKEY[mode]?T(UPKEY[mode]):'';
         up.style.display=(mode==='exo'||mode==='cosmic')?'none':'';
@@ -2719,6 +2816,20 @@ const veil=document.getElementById('veil');
     if(MODE!=='solar'||!solarRefs)return;
     solarRefs.moonNodes.forEach(n=>{n.visible=showMoons});
     solarRefs.dwarfNodes.forEach(n=>{n.visible=showDwarfs});
+    if(solarRefs.sunCore){
+      const sc=solarRefs.sunCore;
+      sc.mesh.geometry=showCores?sc.geoCut:sc.geoFull;
+      if(sc.cutGroup)sc.cutGroup.visible=showCores;
+    }
+    for(const b of solarRefs.bodies){
+      if(!b.isPlanet||!b.geoFull||!b.geoCut)continue;
+      b.mesh.geometry=showCores?b.geoCut:b.geoFull;
+      if(b.cutGroup)b.cutGroup.visible=showCores;
+      if(b.clouds&&b.cloudGeoFull&&b.cloudGeoCut){
+        b.clouds.geometry=showCores?b.cloudGeoCut:b.cloudGeoFull;
+        if(showCores)b.clouds.rotation.y=b.mesh.rotation.y;
+      }
+    }
   }
   window.__applyLayers=applyLayerVisibility;
 
@@ -3169,6 +3280,12 @@ const veil=document.getElementById('veil');
   };
   window.toggleLayer=function(which){
     if(which==='moons'){showMoons=!showMoons;document.getElementById('moonBtn').textContent=T(showMoons?'moonsOn':'moonsOff');document.getElementById('moonBtn').classList.toggle('layerOff',!showMoons)}
+    else if(which==='cores'){
+      showCores=!showCores;
+      const cb=document.getElementById('coreBtn');
+      if(cb){cb.textContent=T(showCores?'coresOn':'coresOff');cb.classList.toggle('tourOn',showCores)}
+      applyLayerVisibility();updateCard();return;
+    }
     else if(which==='names'){showNames=!showNames;try{localStorage.setItem('solarAtlasNames',showNames?'1':'0')}catch(e){}
       const nb=document.getElementById('nameBtn');nb.textContent=T(showNames?'namesOn':'namesOff');nb.classList.toggle('layerOff',!showNames);return}
     else{showDwarfs=!showDwarfs;document.getElementById('dwarfBtn').textContent=T(showDwarfs?'dwarfsOn':'dwarfsOff');document.getElementById('dwarfBtn').classList.toggle('layerOff',!showDwarfs)}
@@ -3349,8 +3466,9 @@ const veil=document.getElementById('veil');
         if(b.pivot&&b.pid)b.pivot.rotation.y=helioLon(b.pid,simJD)*DEG;
         if(b.mPivot&&orbitOn)b.mPivot.rotation.y+=b.mw*dt;   // 衛星相位為示意
         if(b.isPlanet){
-          b.mesh.rotation.y+=(b.pid==='venus'||b.pid==='uranus'?-0.28:0.4)*dt;
-          if(b.clouds)b.clouds.rotation.y+=0.54*dt;
+          const spd=showCores?0.16:(b.pid==='venus'||b.pid==='uranus'?-0.28:0.4);
+          b.mesh.rotation.y+=spd*dt;
+          if(b.clouds){if(showCores)b.clouds.rotation.y=b.mesh.rotation.y;else b.clouds.rotation.y+=0.54*dt}
         }
       }
       const ts=document.getElementById('tstamp');
@@ -3465,7 +3583,12 @@ function updateCard(){
   document.getElementById('pcEn').textContent=LANG==='en'?c.zh:c.en;
   /* 每列前面的 ● 標出這個數字是「觀測值 / 推導值 / 藝術想像」,顏色與上方 chip 對應。
      沒標的列 = 沿用該天體卡片主標籤(chip),不再重複畫點。 */
-  document.getElementById('pcRows').innerHTML=rz(c.rows).map(r=>{
+  const rows=rz(c.rows).slice();
+  if(showCores&&MODE==='solar'&&BODIES[i].pid&&window.__CORE_DATA&&window.__CORE_DATA[BODIES[i].pid]){
+    const cd=window.__CORE_DATA[BODIES[i].pid];
+    rows.push([L('內部構造','Internal Layers'),L(cd.zh,cd.en),2]);
+  }
+  document.getElementById('pcRows').innerHTML=rows.map(r=>{
     const p=PROV[r[2]];
     const dot=p?'<i style="color:'+p.c+'" title="'+(LANG==='en'?p.en:p.zh)+'">●</i>':'';
     return '<div class="prow"><span class="k">'+dot+rowK(r[0])+'</span><span class="v">'+rowV(r[1])+'</span></div>';
@@ -3488,6 +3611,7 @@ function fireAirBtn(b){
   else if(a==='tour'){if(tourIdx>=0)stopTour();else startTour()}
   else if(a==='moons')toggleLayer('moons');
   else if(a==='dwarfs')toggleLayer('dwarfs');
+  else if(a==='cores')toggleLayer('cores');
   else if(a==='names')toggleLayer('names');
   else if(a==='time'){timeRateI=(timeRateI+1)%TIME_RATES.length;if(isNow())resetTime();lastRealMs=Date.now();applyLangStatic();updateCard()}
   else if(a==='realorb'){
@@ -3543,6 +3667,7 @@ function applyLangStatic(){
   document.getElementById('tourBtn').textContent=T('tour');
   document.getElementById('moonBtn').textContent=T(showMoons?'moonsOn':'moonsOff');
   document.getElementById('dwarfBtn').textContent=T(showDwarfs?'dwarfsOn':'dwarfsOff');
+  const cb=document.getElementById('coreBtn');if(cb){cb.textContent=T(showCores?'coresOn':'coresOff');cb.classList.toggle('tourOn',showCores)}
   const nb=document.getElementById('nameBtn');nb.textContent=T(showNames?'namesOn':'namesOff');nb.classList.toggle('layerOff',!showNames);
   document.getElementById('camToggle').setAttribute('aria-label',LANG==='en'?'Toggle camera preview':'切換鏡頭預覽');
   document.getElementById('langBtn').textContent=LANG==='en'?'中文':'EN';
@@ -4662,7 +4787,7 @@ runLoop(null);
         name:'toggle_layer',
         behavior:'BLOCKING',
         description:'Toggle a display layer or mode in the Solar Atlas.',
-        parameters:{type:'OBJECT',properties:{layer:{type:'STRING',enum:['moons','dwarfs','names','realorb','tour','time'],description:'moons, dwarfs, names, realorb (true linear orbit distances), tour (auto tour), or time (cycle time speed)'}},required:['layer']}
+        parameters:{type:'OBJECT',properties:{layer:{type:'STRING',enum:['moons','dwarfs','cores','names','realorb','tour','time'],description:'moons, dwarfs, cores (3D planet & Sun core cutaway mode), names, realorb (true linear orbit distances), tour (auto tour), or time (cycle time speed)'}},required:['layer']}
       },
       {
         name:'reset_view',
