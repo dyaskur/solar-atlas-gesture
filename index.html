@@ -2663,13 +2663,16 @@ const veil=document.getElementById('veil');
   const MODE_CHAIN=['solar','stellar','mwin','galaxy','group','super','cosmic'];
   const modeStep=(m,d)=>MODE_CHAIN[MODE_CHAIN.indexOf(m)+d]||null;
   const UPKEY={solar:'upStellar',stellar:'upMWIn',mwin:'upGalaxy',galaxy:'upGroup',group:'upSuper',super:'upCosmic'};
-  let modeTimer=0;
+  let modeTimer=0,modeResolve=null;
   function setMode(mode,star){
     if(modeTimer){clearTimeout(modeTimer);modeTimer=0}
+    if(modeResolve){const r=modeResolve;modeResolve=null;r()}
     veil.style.opacity='1';
     return new Promise(resolve=>{
+      modeResolve=resolve;
       modeTimer=setTimeout(()=>{
         modeTimer=0;
+        const done=modeResolve;modeResolve=null;
         if(sysGroup){
           rig.remove(sysGroup);
           if(sysGroup!==solarCache)disposeGroup(sysGroup); // 到哪渲染哪:離開即銷毀(太陽系快取除外)
@@ -2707,7 +2710,7 @@ const veil=document.getElementById('veil');
         tlVisible();               // 時間軸只在太陽系層有意義
         modeCool=performance.now()+900;
         veil.style.opacity='0';
-        resolve();
+        if(done)done();
       },250);
     });
   }
@@ -3013,13 +3016,15 @@ const veil=document.getElementById('veil');
     goToBody:async function(rawName){
       const q=String(rawName||'').trim().toLowerCase();
       if(!q)return {ok:false,error:'Empty body name'};
+      // 去掉常見前綴詞(如 "planet mars", "galaksi andromeda", "bintang sirius", "the moon")避免比對失敗
+      const qClean=q.replace(/^(?:the|planet|dwarf\s+planet|moon|satelit|bintang|star|galaksi|galaxy)\s+/i,'').trim()||q;
       const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g,'');
       const ALIAS={
         'matahari':'sun','surya':'sun','太阳':'sun','太陽':'sun',
         'merkurius':'mercury','水星':'mercury',
         'venus':'venus','金星':'venus',
         'bumi':'earth','地球':'earth',
-        'bulan':'moon','月球':'moon',
+        'bulan':'moon','bulan bumi':'moon','the moon':'moon','月球':'moon',
         'mars':'mars','火星':'mars',
         'yupiter':'jupiter','jupiter':'jupiter','木星':'jupiter',
         'saturnus':'saturn','saturn':'saturn','土星':'saturn',
@@ -3033,7 +3038,7 @@ const veil=document.getElementById('veil');
         'epsilon eridani b':'eps eri b','epsilon indi a b':'eps ind a b',
         'tau ceti f':'tau cet f','tau ceti g':'tau cet g','tau ceti h':'tau cet h'
       };
-      const target=ALIAS[q]||q;
+      const target=ALIAS[q]||ALIAS[qClean]||qClean;
       const tNorm=norm(target);
       const matchName=(candidate,wantNorm)=>{
         const cn=norm(candidate);
@@ -4553,6 +4558,7 @@ runLoop(null);
 
   let ws=null,micStream=null,inCtx=null,inProc=null,inSrc=null;
   let outCtx=null,nextPlayAt=0,activeSources=[],setupDone=false;
+  const cancelledToolIds=new Set();
 
   const getKey=()=>{try{return localStorage.getItem(KEY_STORAGE)||''}catch(e){return ''}};
   const setKey=k=>{try{if(k)localStorage.setItem(KEY_STORAGE,k);else localStorage.removeItem(KEY_STORAGE)}catch(e){}};
@@ -4642,21 +4648,25 @@ runLoop(null);
     functionDeclarations:[
       {
         name:'go_to_body',
-        description:'Fly and focus the camera on a celestial body: Sun, planets (Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune), moons (Moon, Phobos, Deimos, Io, Europa, Ganymede, Callisto, Titan, Triton), dwarf planets (Ceres, Pluto), nearby stars/exoplanets (TRAPPIST-1, TRAPPIST-1e, Proxima Centauri, Sirius), or galaxies (Milky Way, Andromeda).',
-        parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'Name of the celestial body in English, Indonesian, or Chinese (e.g. Saturn, Moon, Earth, TRAPPIST-1e, Andromeda).'}},required:['name']}
+        behavior:'BLOCKING',
+        description:'Fly and focus the camera on a celestial body: Sun, planets (Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune), moons (Moon, Phobos, Deimos, Io, Europa, Ganymede, Callisto, Titan, Triton), dwarf planets (Ceres, Pluto), nearby stars/exoplanets (TRAPPIST-1, TRAPPIST-1e, Proxima Centauri, Sirius), or galaxies (Milky Way, Andromeda). Always pass the clean canonical English name (e.g. "Mars", "Saturn", "Moon", "TRAPPIST-1e").',
+        parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'Canonical name of the celestial body (e.g. Sun, Mercury, Venus, Earth, Moon, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, Ceres, TRAPPIST-1e, Proxima Cen b, Andromeda).'}},required:['name']}
       },
       {
         name:'set_scale',
+        behavior:'BLOCKING',
         description:'Switch the cosmic zoom scale of the atlas.',
         parameters:{type:'OBJECT',properties:{scale:{type:'STRING',enum:['solar','stellar','mwin','galaxy','group','super','cosmic'],description:'solar=Solar System, stellar=Nearby Stars, mwin=Milky Way Interior (nebulae/clusters), galaxy=Milky Way, group=Local Group, super=Virgo Supercluster, cosmic=Cosmic Web'}},required:['scale']}
       },
       {
         name:'toggle_layer',
+        behavior:'BLOCKING',
         description:'Toggle a display layer or mode in the Solar Atlas.',
         parameters:{type:'OBJECT',properties:{layer:{type:'STRING',enum:['moons','dwarfs','names','realorb','tour','time'],description:'moons, dwarfs, names, realorb (true linear orbit distances), tour (auto tour), or time (cycle time speed)'}},required:['layer']}
       },
       {
         name:'reset_view',
+        behavior:'BLOCKING',
         description:'Reset the camera back to the default panorama view.',
         parameters:{type:'OBJECT',properties:{}}
       }
@@ -4692,12 +4702,14 @@ runLoop(null);
     const url='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key);
     ws=new WebSocket(url);
     ws.onopen=()=>{
+      cancelledToolIds.clear();
       ws.send(JSON.stringify({
         setup:{
           model:MODEL,
           generationConfig:{responseModalities:['AUDIO']},
-          systemInstruction:{parts:[{text:'You are the voice guide for Solar Atlas, an interactive 3D solar system and universe explorer. Reply concisely and warmly in the user\'s language (Indonesian, English, or Chinese). Whenever the user asks to visit, look at, zoom to, or explore any planet, moon, star, exoplanet, galaxy, scale, or layer, immediately call the appropriate tool (go_to_body, set_scale, toggle_layer, reset_view) and briefly share one interesting NASA fact about the destination.'}]},
+          systemInstruction:{parts:[{text:'You are the voice guide for Solar Atlas, an interactive 3D solar system and universe explorer. Reply concisely and warmly in the user\'s language (Indonesian, English, or Chinese). CRITICAL RULE: EVERY SINGLE TIME the user asks to go to, visit, look at, zoom to, switch to, or explore ANY planet, moon, star, exoplanet, galaxy, scale, or layer, you MUST call the corresponding tool (go_to_body, set_scale, toggle_layer, reset_view) FIRST — even if you already visited it or moved earlier in the conversation. Never claim you moved the camera without calling a tool. When calling go_to_body, pass the clean English name (e.g. "Mars", "Saturn", "Moon", "Earth", "TRAPPIST-1e"). After the tool succeeds, briefly share one interesting NASA fact about the destination.'}]},
           tools:TOOLS,
+          contextWindowCompression:{slidingWindow:{}},
           inputAudioTranscription:{},
           outputAudioTranscription:{}
         }
@@ -4712,14 +4724,20 @@ runLoop(null);
         setStatus('GEMINI 4 LIVE · LISTENING','Listening… try "Bawa aku ke Saturnus" or "Go to Moon"');
         return;
       }
+      if(msg.toolCallCancellation&&Array.isArray(msg.toolCallCancellation.ids)){
+        for(const id of msg.toolCallCancellation.ids)cancelledToolIds.add(id);
+      }
       if(msg.toolCall&&Array.isArray(msg.toolCall.functionCalls)){
         const responses=[];
         for(const fc of msg.toolCall.functionCalls){
+          if(cancelledToolIds.has(fc.id)){cancelledToolIds.delete(fc.id);continue}
           setStatus('GEMINI 4 LIVE · ACTION',fc.name+'('+JSON.stringify(fc.args||{})+')');
           const res=await runTool(fc);
+          if(cancelledToolIds.has(fc.id)){cancelledToolIds.delete(fc.id);continue}
+          setStatus('GEMINI 4 LIVE · '+(res&&res.ok?'OK':'ERR'),res&&res.ok?('→ '+(res.body||res.scale||res.toggled||'DONE')):('✗ '+(res&&res.error||'Failed')));
           responses.push({id:fc.id,name:fc.name,response:res});
         }
-        if(ws&&ws.readyState===WebSocket.OPEN){
+        if(responses.length&&ws&&ws.readyState===WebSocket.OPEN){
           ws.send(JSON.stringify({toolResponse:{functionResponses:responses}}));
         }
       }
