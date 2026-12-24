@@ -1802,6 +1802,13 @@ const veil=document.getElementById('veil');
       refs.bodies.push({card:cardData,mesh:mesh,halo:halo,hit:hit});
       return bi;
     };
+    // 註冊太陽為可飛抵/鎖定天體(支援三段式躍遷動畫、點選資料卡與核心模式介紹)
+    const sunCard={zh:'太陽',en:'SUN',tags:[1,2],
+      feat:lz(()=>L('太陽系中心恆星，佔整個太陽系質量的 99.86%，核心核融合提供各行星光與熱','Central star of the Solar System containing 99.86% of its mass, powered by hydrogen fusion in its core.')),
+      src:lz(()=>srcT(SRC_NSSDC)),
+      rows:lz(()=>[['直徑','1,392,700 km'],['質量','1,988,500 ×10²⁴ kg'],['表面溫度','5,500 °C'],['核心溫度','15,000,000 °C'],['自轉週期','609.1 小時'],['行星數','8']])};
+    const sunBi=mkBody(sunCard,sunMesh,null,0.52);
+    refs.bodies[sunBi].isSun=true;refs.bodies[sunBi].pid='sun';refs.bodies[sunBi].pr=0.45;
 
     /* 大氣層 Fresnel 邊緣光(常駐微亮,不隨選取開關) */
     const mkAtmo=(r,color,op,pow)=>{
@@ -3228,7 +3235,7 @@ const veil=document.getElementById('veil');
     let toSpinY=spinY,toSpinX=spinX;
     if(cinematic){
       const obj=b.mesh||b.hit;
-      if(obj&&MODE==='solar'){
+      if(obj&&MODE==='solar'&&!b.isSun){
         rig.updateMatrixWorld(true);
         const tv=new THREE.Vector3();
         obj.getWorldPosition(tv);sysGroup.worldToLocal(tv);
@@ -3238,7 +3245,7 @@ const veil=document.getElementById('veil');
         while(dy<-Math.PI)dy+=Math.PI*2;
         toSpinY=spinY+dy;
       }else{
-        toSpinY=spinY+(direction>0?0.35:-0.35);
+        toSpinY=spinY+(direction>0?0.38:-0.38);
       }
       toSpinX=Math.max(TILT_MIN,Math.min(TILT_MAX,0.28));
     }
@@ -3360,7 +3367,11 @@ const veil=document.getElementById('veil');
         'merkurius':'mercury','水星':'mercury',
         'venus':'venus','金星':'venus',
         'bumi':'earth','地球':'earth',
-        'bulan':'moon','bulan bumi':'moon','the moon':'moon','月球':'moon',
+        'bulan':'moon','bulan bumi':'moon','earth moon':'moon','the moon':'moon','月球':'moon',
+        'bulan mars':'phobos','satelit mars':'phobos','mars moon':'phobos','moons of mars':'phobos','mars moons':'phobos','火星衛星':'phobos',
+        'bulan jupiter':'io','bulan yupiter':'io','satelit jupiter':'io','jupiter moon':'io','moons of jupiter':'io','木星衛星':'io',
+        'bulan saturnus':'titan','satelit saturnus':'titan','saturn moon':'titan','moons of saturn':'titan','土星衛星':'titan',
+        'bulan neptunus':'triton','satelit neptunus':'triton','neptune moon':'triton','moons of neptune':'triton','海王星衛星':'triton',
         'mars':'mars','火星':'mars',
         'yupiter':'jupiter','jupiter':'jupiter','木星':'jupiter',
         'saturnus':'saturn','saturn':'saturn','土星':'saturn',
@@ -3400,22 +3411,18 @@ const veil=document.getElementById('veil');
         // 若目標是被隱藏的衛星或矮行星，自動開啟該圖層避免飛向看不見的點
         if(MODE==='solar'){
           if(b.mPivot&&!showMoons)window.toggleLayer('moons');
-          if(!b.isPlanet&&!b.mPivot&&!showDwarfs)window.toggleLayer('dwarfs');
+          if(!b.isPlanet&&!b.isSun&&!b.mPivot&&!showDwarfs)window.toggleLayer('dwarfs');
         }
         rig.updateMatrixWorld(true);
         const dir=(selIdx>=0&&bi<selIdx)?-1:1;
         // 一律使用 flyToBody 在縮放空間插值飛行並重算目標倍率(從小衛星切到大行星會平滑拉遠、不爆框)
         return flyToBody(bi,dir,'voice');
       };
-      // 0) Sun / Matahari: 太陽在 solar 場景位於原點 (0,0,0),未註冊在 BODIES 裡,直接對中並拉近
+      // 0) Sun / Matahari: 走同一條三段式飛抵動畫(已註冊於 solarRefs.bodies)
       if(tNorm==='sun'){
         if(MODE!=='solar')await setMode('solar');
-        cancelBodyFlight();stopTour();clearPan();
-        selIdx=-1;focusBi=-1;focusZoom=0;hoverIdx=-1;
-        velX=velY=0;palmCoasting=false;
-        sphereScale=3.2;scaleVel=0;
-        updateCard();
-        return {ok:true,mode:'solar',body:'SUN'};
+        const bi=findInCurrent('sun');
+        if(bi>=0&&flyDirect(bi))return {ok:true,mode:'solar',body:'SUN'};
       }
       // 1) Generic "exoplanet" / "eksoplanet" -> open TRAPPIST-1 system
       if(tNorm==='exoplanet'||tNorm==='eksoplanet'||tNorm==='exoplanets'||tNorm==='系外行星'){
