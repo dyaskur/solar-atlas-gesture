@@ -1434,7 +1434,7 @@ window.__panState=()=>({pan:panLocal?[+panLocal.x.toFixed(3),+panLocal.y.toFixed
 const FOCUS_FRAC=0.22;      // 目標:天體半徑佔畫面短邊 22% → 直徑 44%
 const zoomCap=()=>focusZoom>0?Math.max(7,focusZoom*3.5):7;
 window.__zoomCap=zoomCap;
-let showMoons=true,showDwarfs=true,showCores=false;
+let showMoons=true,showDwarfs=true,showCores=false,coreAnim=0;
 let showNames=(function(){try{return localStorage.getItem('solarAtlasNames')!=='0'}catch(e){return true}})();
 let raycaster=null,camera3=null,renderer3=null,scene3=null;
 let rig=null;               // 旋轉+縮放載體
@@ -1722,7 +1722,7 @@ const veil=document.getElementById('veil');
     };
     window.__CORE_DATA=CORE_DATA;
 
-    const mkCutGroup=(id,pr)=>{
+    const mkCutGroup=(id,pr,outerMat)=>{
       const spec=CORE_DATA[id];if(!spec)return null;
       const S=256,cv=document.createElement('canvas');cv.width=cv.height=S;
       const c=cv.getContext('2d'),cx=S/2,cy=S/2,R=S/2;
@@ -1750,11 +1750,19 @@ const veil=document.getElementById('veil');
       wB.rotation.y=-Math.PI/2;
       cg.add(wA,wB);
       // 凸出在切口中央的立體 3D 核心球
+      const baseEm=id==='sun'?1.2:0.65;
       const coreMesh=new THREE.Mesh(
         new THREE.SphereGeometry(pr*spec.coreR,28,20),
-        new THREE.MeshStandardMaterial({color:spec.coreCol,emissive:spec.em,emissiveIntensity:id==='sun'?1.2:0.65,roughness:0.35,metalness:0.15})
+        new THREE.MeshStandardMaterial({color:spec.coreCol,emissive:spec.em,emissiveIntensity:baseEm,roughness:0.35,metalness:0.15})
       );
       cg.add(coreMesh);
+      // 可分離滑出的 90° 外殼切塊(開關核心模式時沿切口對角線平滑滑出/合攏)
+      const wedgeMat=outerMat.clone();
+      wedgeMat.transparent=true;wedgeMat.opacity=1;wedgeMat.depthWrite=true;
+      const wedge=new THREE.Mesh(new THREE.SphereGeometry(pr*1.003,24,36,0,Math.PI/2),wedgeMat);
+      wedge.visible=false;
+      cg.add(wedge);
+      cg.userData={pr,coreMesh,baseEm,wedge,wedgeMat};
       return cg;
     };
 
@@ -1762,8 +1770,9 @@ const veil=document.getElementById('veil');
     const sun=new THREE.Group();
     const sunGeoFull=new THREE.SphereGeometry(0.45,56,36);
     const sunGeoCut=new THREE.SphereGeometry(0.45,56,36,Math.PI/2,Math.PI*1.5);
-    const sunMesh=new THREE.Mesh(sunGeoFull,new THREE.MeshBasicMaterial({map:tex('2k_sun.jpg')}));
-    const sunCutGroup=mkCutGroup('sun',0.45);
+    const sunMat=new THREE.MeshBasicMaterial({map:tex('2k_sun.jpg')});
+    const sunMesh=new THREE.Mesh(sunGeoFull,sunMat);
+    const sunCutGroup=mkCutGroup('sun',0.45,sunMat);
     if(sunCutGroup)sunMesh.add(sunCutGroup);
     sun.add(sunMesh);
     refs.sunCore={mesh:sunMesh,geoFull:sunGeoFull,geoCut:sunGeoCut,cutGroup:sunCutGroup};
@@ -1898,7 +1907,7 @@ const veil=document.getElementById('veil');
     };
 
     /* 載入真實 2K 行星貼圖後疊加高細節紋理(雲帶渦流/大氣條紋/海陸反光/地形凹凸貼圖) */
-    const enhancePlanet=(p,mat,pr,seed)=>{
+    const enhancePlanet=(p,mat,pr,seed,wedgeMat)=>{
       const img=new Image();
       img.onload=()=>{
         const W=1024,H=512;
@@ -2067,6 +2076,11 @@ const veil=document.getElementById('veil');
           mat.roughnessMap=rghTex;mat.roughness=1.0;mat.metalness=0.04;
         }
         mat.needsUpdate=true;
+        if(wedgeMat){
+          wedgeMat.map=colTex;wedgeMat.bumpMap=bmpTex;wedgeMat.bumpScale=mat.bumpScale;
+          if(isEarth){wedgeMat.roughnessMap=mat.roughnessMap;wedgeMat.roughness=1.0;wedgeMat.metalness=0.04}
+          wedgeMat.needsUpdate=true;
+        }
       };
       img.src='tex/'+TEXF[p.id];
     };
@@ -2097,13 +2111,13 @@ const veil=document.getElementById('veil');
       const geoFull=new THREE.SphereGeometry(pr,64,44);
       const geoCut=new THREE.SphereGeometry(pr,64,44,Math.PI/2,Math.PI*1.5);
       const mesh=new THREE.Mesh(geoFull,mat);
-      const cutGroup=mkCutGroup(p.id,pr);
+      const cutGroup=mkCutGroup(p.id,pr,mat);
       if(cutGroup)mesh.add(cutGroup);
       // 氣態巨行星真實扁率(土星 ~10%、木星 ~6.5%)
       if(p.id==='saturn')mesh.scale.y=0.90;
       else if(p.id==='jupiter')mesh.scale.y=0.935;
       tilt.add(mesh);
-      enhancePlanet(p,mat,pr,i+1);
+      enhancePlanet(p,mat,pr,i+1,cutGroup&&cutGroup.userData.wedgeMat);
 
       let clouds=null,cloudGeoFull=null,cloudGeoCut=null;
       if(p.id==='earth'){
@@ -2812,24 +2826,40 @@ const veil=document.getElementById('veil');
     });
   }
   window.__setMode=setMode;
+  function applyCoreAnim(t){
+    if(MODE!=='solar'||!solarRefs)return;
+    const e=1-Math.pow(1-t,3); // cubic ease-out
+    const open=t>0.002;
+    const animPart=item=>{
+      if(!item||!item.cutGroup)return;
+      item.mesh.geometry=open?item.geoCut:item.geoFull;
+      item.cutGroup.visible=open;
+      const u=item.cutGroup.userData;
+      if(u){
+        u.coreMesh.scale.setScalar(0.62+0.38*e);
+        u.coreMesh.material.emissiveIntensity=u.baseEm*(0.35+0.65*e);
+        const showWedge=open&&t<0.995;
+        u.wedge.visible=showWedge;
+        if(showWedge){
+          const d=u.pr*0.92*e;
+          u.wedge.position.set(-0.707*d,0.10*d,0.707*d);
+          u.wedge.scale.setScalar(1-0.16*e);
+          u.wedgeMat.opacity=Math.max(0,1-e*1.12);
+        }
+      }
+      if(item.clouds&&item.cloudGeoFull&&item.cloudGeoCut){
+        item.clouds.geometry=open?item.cloudGeoCut:item.cloudGeoFull;
+        if(open)item.clouds.rotation.y=item.mesh.rotation.y;
+      }
+    };
+    animPart(solarRefs.sunCore);
+    for(const b of solarRefs.bodies)if(b.isPlanet)animPart(b);
+  }
   function applyLayerVisibility(){
     if(MODE!=='solar'||!solarRefs)return;
     solarRefs.moonNodes.forEach(n=>{n.visible=showMoons});
     solarRefs.dwarfNodes.forEach(n=>{n.visible=showDwarfs});
-    if(solarRefs.sunCore){
-      const sc=solarRefs.sunCore;
-      sc.mesh.geometry=showCores?sc.geoCut:sc.geoFull;
-      if(sc.cutGroup)sc.cutGroup.visible=showCores;
-    }
-    for(const b of solarRefs.bodies){
-      if(!b.isPlanet||!b.geoFull||!b.geoCut)continue;
-      b.mesh.geometry=showCores?b.geoCut:b.geoFull;
-      if(b.cutGroup)b.cutGroup.visible=showCores;
-      if(b.clouds&&b.cloudGeoFull&&b.cloudGeoCut){
-        b.clouds.geometry=showCores?b.cloudGeoCut:b.cloudGeoFull;
-        if(showCores)b.clouds.rotation.y=b.mesh.rotation.y;
-      }
-    }
+    applyCoreAnim(coreAnim);
   }
   window.__applyLayers=applyLayerVisibility;
 
@@ -3123,6 +3153,25 @@ const veil=document.getElementById('veil');
       if(!MODE_CHAIN.includes(m))return {ok:false,error:'Unknown scale: '+scale,validScales:MODE_CHAIN};
       if(MODE!==m)await setMode(m);
       return {ok:true,scale:m};
+    },
+    setCoreMode:async function(enabled,bodyName){
+      const want=!!enabled;
+      let navRes=null;
+      if(bodyName){
+        navRes=await this.goToBody(bodyName);
+      }else if(want&&MODE!=='solar'){
+        await setMode('solar');
+      }
+      if(showCores!==want){
+        showCores=want;
+        const cb=document.getElementById('coreBtn');
+        if(cb){cb.textContent=T(showCores?'coresOn':'coresOff');cb.classList.toggle('tourOn',showCores)}
+        updateCard();
+      }
+      const curBody=selIdx>=0&&BODIES[selIdx]?BODIES[selIdx]:null;
+      const pid=(navRes&&navRes.body==='SUN')?'sun':(curBody&&curBody.pid?curBody.pid:null);
+      const info=pid&&window.__CORE_DATA&&window.__CORE_DATA[pid]?window.__CORE_DATA[pid].en:null;
+      return {ok:true,coreMode:showCores,body:(navRes&&navRes.body)||(curBody&&curBody.card.en)||'SOLAR SYSTEM',layers:info};
     },
     goToBody:async function(rawName){
       const q=String(rawName||'').trim().toLowerCase();
@@ -3461,14 +3510,21 @@ const veil=document.getElementById('veil');
           if(b.line)b.line.scale.setScalar(R/b.orbVis);
         }
       }
+      /* 核心剖面開合動畫(約 0.68 秒):90° 外殼切塊沿對角滑出淡出 + 內部 3D 核心球浮現 */
+      const coreGoal=showCores?1:0;
+      if(Math.abs(coreAnim-coreGoal)>0.001){
+        const step=dt/0.68;
+        coreAnim=coreGoal>coreAnim?Math.min(1,coreAnim+step):Math.max(0,coreAnim-step);
+        applyCoreAnim(coreAnim);
+      }
       for(const b of solarRefs.bodies){
         // 行星/矮行星:每一幀由當下(或模擬)時間重算真實日心黃經,不做角度累加
         if(b.pivot&&b.pid)b.pivot.rotation.y=helioLon(b.pid,simJD)*DEG;
         if(b.mPivot&&orbitOn)b.mPivot.rotation.y+=b.mw*dt;   // 衛星相位為示意
         if(b.isPlanet){
-          const spd=showCores?0.16:(b.pid==='venus'||b.pid==='uranus'?-0.28:0.4);
+          const spd=coreAnim>0.01?0.16:(b.pid==='venus'||b.pid==='uranus'?-0.28:0.4);
           b.mesh.rotation.y+=spd*dt;
-          if(b.clouds){if(showCores)b.clouds.rotation.y=b.mesh.rotation.y;else b.clouds.rotation.y+=0.54*dt}
+          if(b.clouds){if(coreAnim>0.01)b.clouds.rotation.y=b.mesh.rotation.y;else b.clouds.rotation.y+=0.54*dt}
         }
       }
       const ts=document.getElementById('tstamp');
@@ -4784,6 +4840,15 @@ runLoop(null);
         parameters:{type:'OBJECT',properties:{scale:{type:'STRING',enum:['solar','stellar','mwin','galaxy','group','super','cosmic'],description:'solar=Solar System, stellar=Nearby Stars, mwin=Milky Way Interior (nebulae/clusters), galaxy=Milky Way, group=Local Group, super=Virgo Supercluster, cosmic=Cosmic Web'}},required:['scale']}
       },
       {
+        name:'set_core_mode',
+        behavior:'BLOCKING',
+        description:'Open or close the animated 3D planet & Sun core cutaway mode, optionally flying straight to a specific planet or the Sun. Use this whenever the user asks about a planet\'s or the Sun\'s core, interior, inside, or internal layers.',
+        parameters:{type:'OBJECT',properties:{
+          enabled:{type:'BOOLEAN',description:'true to animate open the 3D core cutaway, false to close it back to normal surface.'},
+          body:{type:'STRING',description:'Optional canonical planet or Sun name to fly to while showing the core (e.g. "Earth", "Jupiter", "Saturn", "Mars", "Sun").'}
+        },required:['enabled']}
+      },
+      {
         name:'toggle_layer',
         behavior:'BLOCKING',
         description:'Toggle a display layer or mode in the Solar Atlas.',
@@ -4804,6 +4869,7 @@ runLoop(null);
     try{
       if(fc.name==='go_to_body')return await nav.goToBody(args.name);
       if(fc.name==='set_scale')return await nav.setScale(args.scale);
+      if(fc.name==='set_core_mode')return await nav.setCoreMode(args.enabled,args.body);
       if(fc.name==='toggle_layer'){nav.fireAct(args.layer);return {ok:true,toggled:args.layer}}
       if(fc.name==='reset_view'){window.resetView();return {ok:true}}
       return {ok:false,error:'Unknown tool: '+fc.name};
@@ -4832,7 +4898,7 @@ runLoop(null);
         setup:{
           model:MODEL,
           generationConfig:{responseModalities:['AUDIO']},
-          systemInstruction:{parts:[{text:'You are the voice guide for Solar Atlas, an interactive 3D solar system and universe explorer. Reply concisely and warmly in the user\'s language (Indonesian, English, or Chinese). CRITICAL RULE: EVERY SINGLE TIME the user asks to go to, visit, look at, zoom to, switch to, or explore ANY planet, moon, star, exoplanet, galaxy, scale, or layer, you MUST call the corresponding tool (go_to_body, set_scale, toggle_layer, reset_view) FIRST — even if you already visited it or moved earlier in the conversation. Never claim you moved the camera without calling a tool. When calling go_to_body, pass the clean English name (e.g. "Mars", "Saturn", "Moon", "Earth", "TRAPPIST-1e"). After the tool succeeds, briefly share one interesting NASA fact about the destination.'}]},
+          systemInstruction:{parts:[{text:'You are the voice guide for Solar Atlas, an interactive 3D solar system and universe explorer. Reply concisely and warmly in the user\'s language (Indonesian, English, or Chinese). CRITICAL RULE: EVERY SINGLE TIME the user asks to go to, visit, look at, zoom to, switch to, or explore ANY planet, moon, star, exoplanet, galaxy, scale, or layer, you MUST call the corresponding tool (go_to_body, set_core_mode, set_scale, toggle_layer, reset_view) FIRST — even if you already visited it or moved earlier in the conversation. Never claim you moved the camera without calling a tool. Whenever the user asks about the core, interior, inside, or internal layers of the Sun or any planet (e.g. "lapisan Bumi", "isi dalam Jupiter", "inti Saturnus", "what is inside Mars"), ALWAYS call set_core_mode({enabled:true, body:"<canonical English name>"}) so the 3D cutaway smoothly animates open while you explain the layers. When the user wants to close the cutaway, call set_core_mode({enabled:false}). When calling go_to_body, pass the clean English name (e.g. "Mars", "Saturn", "Moon", "Earth", "TRAPPIST-1e"). After the tool succeeds, briefly share one interesting NASA fact about the destination.'}]},
           tools:TOOLS,
           contextWindowCompression:{slidingWindow:{}},
           inputAudioTranscription:{},
