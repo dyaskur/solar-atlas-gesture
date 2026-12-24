@@ -3045,8 +3045,8 @@ const veil=document.getElementById('veil');
     return Math.max(0.4,targetPx*wpp/unitR);
   }
   window.__focusZoomFor=focusZoomFor;
-  /* 所有離散切換共用:電影感躍遷飛行(拉遠弧線 + FOV 拉伸 + 星光速度線 + 日照角度對齊 + 名稱提示) */
-  const SWITCH_MS=480,WARP_MS=1250,SWITCH_COOL_MS=650,BASE_FOV=42;
+  /* 所有離散切換共用:三段式電影感躍遷(拉遠至全景 → 戰術瞄準鎖定 + 雷射軌跡線 → 高速躍遷俯衝) */
+  const SWITCH_MS=480,WARP_MS=2150,SWITCH_COOL_MS=650,BASE_FOV=42;
   const switchCue=document.getElementById('switchCue'),switchName=document.getElementById('switchName'),
         switchDirection=document.getElementById('switchDirection'),switchEdge=document.getElementById('switchEdge');
   const warpCv=document.getElementById('warpCanvas'),warpCtx=warpCv?warpCv.getContext('2d'):null;
@@ -3062,17 +3062,31 @@ const veil=document.getElementById('veil');
       if(!warpAudioCtx)warpAudioCtx=new AC();
       if(warpAudioCtx.state==='suspended')warpAudioCtx.resume().catch(()=>{});
       const t=warpAudioCtx.currentTime;
-      if(kind==='launch'){
-        const osc=warpAudioCtx.createOscillator(),g=warpAudioCtx.createGain();
-        osc.type='triangle';osc.connect(g);g.connect(warpAudioCtx.destination);
-        osc.frequency.setValueAtTime(140,t);osc.frequency.exponentialRampToValueAtTime(420,t+0.26);
-        osc.frequency.exponentialRampToValueAtTime(160,t+0.55);
-        g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.038,t+0.12);
-        g.gain.exponentialRampToValueAtTime(0.0001,t+0.58);
-        osc.start(t);osc.stop(t+0.60);
+      const osc=warpAudioCtx.createOscillator(),g=warpAudioCtx.createGain();
+      osc.connect(g);g.connect(warpAudioCtx.destination);
+      if(kind==='pull'){
+        osc.type='sine';
+        osc.frequency.setValueAtTime(320,t);osc.frequency.exponentialRampToValueAtTime(140,t+0.28);
+        g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.028,t+0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001,t+0.30);
+        osc.start(t);osc.stop(t+0.32);
+      }else if(kind==='lock'){
+        osc.type='sine';
+        osc.frequency.setValueAtTime(1180,t);osc.frequency.setValueAtTime(1560,t+0.065);
+        g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.048,t+0.01);
+        g.gain.exponentialRampToValueAtTime(0.004,t+0.055);
+        g.gain.exponentialRampToValueAtTime(0.052,t+0.072);
+        g.gain.exponentialRampToValueAtTime(0.0001,t+0.19);
+        osc.start(t);osc.stop(t+0.20);
+      }else if(kind==='launch'){
+        osc.type='triangle';
+        osc.frequency.setValueAtTime(150,t);osc.frequency.exponentialRampToValueAtTime(460,t+0.28);
+        osc.frequency.exponentialRampToValueAtTime(175,t+0.62);
+        g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.042,t+0.10);
+        g.gain.exponentialRampToValueAtTime(0.0001,t+0.64);
+        osc.start(t);osc.stop(t+0.66);
       }else{
-        const osc=warpAudioCtx.createOscillator(),g=warpAudioCtx.createGain();
-        osc.type='sine';osc.connect(g);g.connect(warpAudioCtx.destination);
+        osc.type='sine';
         osc.frequency.setValueAtTime(784,t);osc.frequency.setValueAtTime(1046.5,t+0.055);
         g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.042,t+0.012);
         g.gain.exponentialRampToValueAtTime(0.0001,t+0.17);
@@ -3080,43 +3094,112 @@ const veil=document.getElementById('veil');
       }
     }catch(e){}
   }
-  function drawWarpStreaks(intensity,prog){
-    if(!warpCtx||!warpCv)return;
-    if(intensity<0.01||reducedMotion.matches){
-      if(warpActive){warpCtx.clearRect(0,0,warpCv.width,warpCv.height);warpActive=false}
-      return;
-    }
+  function ensureWarpCanvas(){
+    if(!warpCtx||!warpCv)return null;
     const dpr=Math.min(devicePixelRatio||1,2);
     const w=Math.max(1,(warpCv.clientWidth*dpr)|0),h=Math.max(1,(warpCv.clientHeight*dpr)|0);
     if(warpCv.width!==w||warpCv.height!==h){warpCv.width=w;warpCv.height=h}
+    return {w,h,dpr};
+  }
+  function drawWarpFrame(opts){
+    if(!warpCtx||!warpCv)return;
+    const streakI=opts&&opts.streakI||0,prog=opts&&opts.prog||0;
+    const lock=opts&&opts.lock||null;
+    if((streakI<0.01&&!lock)||reducedMotion.matches){
+      if(warpActive){warpCtx.clearRect(0,0,warpCv.width,warpCv.height);warpActive=false}
+      return;
+    }
+    const sz=ensureWarpCanvas();if(!sz)return;
+    const {w,h,dpr}=sz,cx=w*0.5,cy=h*0.5,diag=Math.hypot(cx,cy);
     warpCtx.clearRect(0,0,w,h);
-    const cx=w*0.5,cy=h*0.5,diag=Math.hypot(cx,cy);
-    warpCtx.lineCap='round';
-    for(const s of WARP_STARS){
-      const travel=((s.r0+prog*s.spd*1.35)%0.95)+0.08;
-      const rIn=travel*diag;
-      const rOut=(travel+s.len*(0.35+intensity*0.95))*diag;
-      const ca=Math.cos(s.ang),sa=Math.sin(s.ang);
-      const a=Math.min(0.65,intensity*0.62*(0.45+travel*0.7));
-      warpCtx.strokeStyle=s.col+a.toFixed(3)+')';
-      warpCtx.lineWidth=(1.1+intensity*1.6)*dpr;
-      warpCtx.beginPath();
-      warpCtx.moveTo(cx+ca*rIn,cy+sa*rIn);
-      warpCtx.lineTo(cx+ca*rOut,cy+sa*rOut);
-      warpCtx.stroke();
+    // 1) 星光速度線(躍遷俯衝段)
+    if(streakI>=0.01){
+      warpCtx.lineCap='round';
+      for(const s of WARP_STARS){
+        const travel=((s.r0+prog*s.spd*1.45)%0.95)+0.08;
+        const rIn=travel*diag;
+        const rOut=(travel+s.len*(0.35+streakI*1.05))*diag;
+        const ca=Math.cos(s.ang),sa=Math.sin(s.ang);
+        const a=Math.min(0.68,streakI*0.64*(0.45+travel*0.7));
+        warpCtx.strokeStyle=s.col+a.toFixed(3)+')';
+        warpCtx.lineWidth=(1.1+streakI*1.7)*dpr;
+        warpCtx.beginPath();
+        warpCtx.moveTo(cx+ca*rIn,cy+sa*rIn);
+        warpCtx.lineTo(cx+ca*rOut,cy+sa*rOut);
+        warpCtx.stroke();
+      }
+    }
+    // 2) 戰術瞄準準星 + 軌跡光束(鎖定目標段)
+    if(lock){
+      const tx=lock.x*dpr,ty=lock.y*dpr,u=lock.u,locked=lock.locked,alpha=lock.alpha;
+      const e=1-Math.pow(1-u,3);
+      const col=locked?`rgba(255,179,71,${alpha.toFixed(3)})`:`rgba(0,217,255,${alpha.toFixed(3)})`;
+      const colSoft=locked?`rgba(255,179,71,${(alpha*0.35).toFixed(3)})`:`rgba(0,217,255,${(alpha*0.32).toFixed(3)})`;
+      // 從畫面中心(或起點)射向目標天體的導引光束
+      const ox=lock.ox!=null?lock.ox*dpr:cx,oy=lock.oy!=null?lock.oy*dpr:cy;
+      const beamP=Math.min(1,u*1.75);
+      const bx=ox+(tx-ox)*beamP,by=oy+(ty-oy)*beamP;
+      warpCtx.save();
+      warpCtx.strokeStyle=colSoft;warpCtx.lineWidth=1.5*dpr;
+      warpCtx.setLineDash([6*dpr,5*dpr]);
+      warpCtx.beginPath();warpCtx.moveTo(ox,oy);warpCtx.lineTo(bx,by);warpCtx.stroke();
+      // 光束前沿亮脈衝
+      const pulseT=(u*2.4)%1;
+      const px=ox+(tx-ox)*pulseT,py=oy+(ty-oy)*pulseT;
+      warpCtx.setLineDash([]);
+      warpCtx.fillStyle=col;
+      warpCtx.beginPath();warpCtx.arc(px,py,3.2*dpr,0,7);warpCtx.fill();
+      // 外層旋轉虛線瞄準環(由大收縮緊扣目標)
+      const rOuter=(124*(1-e)+34)*dpr;
+      const rInner=(52*(1-e)+19)*dpr;
+      warpCtx.translate(tx,ty);
+      warpCtx.save();
+      warpCtx.rotate(u*Math.PI*1.5);
+      warpCtx.strokeStyle=col;warpCtx.lineWidth=2*dpr;
+      for(let k=0;k<4;k++){
+        const a0=k*Math.PI/2+0.22,a1=k*Math.PI/2+Math.PI/2-0.22;
+        warpCtx.beginPath();warpCtx.arc(0,0,rOuter,a0,a1);warpCtx.stroke();
+      }
+      warpCtx.restore();
+      // 內層反向細環 + 十字準星刻度
+      warpCtx.save();
+      warpCtx.rotate(-u*Math.PI*0.9);
+      warpCtx.strokeStyle=colSoft;warpCtx.lineWidth=1.2*dpr;
+      warpCtx.beginPath();warpCtx.arc(0,0,rInner,0,7);warpCtx.stroke();
+      warpCtx.restore();
+      warpCtx.strokeStyle=col;warpCtx.lineWidth=1.6*dpr;
+      const tickIn=rInner*0.65,tickOut=rOuter*1.18;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        warpCtx.beginPath();warpCtx.moveTo(dx*tickIn,dy*tickIn);warpCtx.lineTo(dx*tickOut,dy*tickOut);warpCtx.stroke();
+      }
+      // 鎖定完成時畫出目標外擴脈衝光環 + 標籤
+      if(locked){
+        const ringR=(24+((u-0.45)*95))*dpr;
+        const ringA=Math.max(0,(1-(u-0.45)*1.9)*alpha);
+        warpCtx.strokeStyle=`rgba(255,179,71,${ringA.toFixed(3)})`;warpCtx.lineWidth=2.2*dpr;
+        warpCtx.beginPath();warpCtx.arc(0,0,ringR,0,7);warpCtx.stroke();
+      }
+      warpCtx.font=`${(10*dpr)|0}px "Share Tech Mono",monospace`;
+      warpCtx.fillStyle=col;warpCtx.textAlign='left';
+      warpCtx.fillText((locked?'LOCKED // ':'TARGET // ')+(lock.label||''),rOuter+10*dpr,4*dpr);
+      warpCtx.restore();
     }
     warpActive=true;
   }
   function resetWarpFov(){
     if(camera3&&Math.abs(camera3.fov-BASE_FOV)>0.05){camera3.fov=BASE_FOV;camera3.updateProjectionMatrix()}
-    drawWarpStreaks(0,0);
+    drawWarpFrame(null);
   }
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  let bodyFlight=null,switchUntil=0,switchCount=0,cueBody=null,cueDir=1,cueSrc='input',cueAnimations=[];
+  let bodyFlight=null,switchUntil=0,switchCount=0,cueBody=null,cueDir=1,cueSrc='input',cuePhase='',cueAnimations=[];
   function renderSwitchCue(){
     if(!cueBody)return;
     switchName.textContent=LANG==='en'?cueBody.card.en:cueBody.card.zh;
-    switchDirection.textContent=(cueSrc==='voice')?L('躍遷前往 //','WARPING TO //'):T(cueDir>0?'switchNext':'switchPrev');
+    if(cueSrc==='voice'){
+      if(cuePhase==='lock')switchDirection.textContent=L('目標已鎖定 //','TARGET LOCKED //');
+      else if(cuePhase==='warp')switchDirection.textContent=L('啟動躍遷 //','ENGAGING WARP //');
+      else switchDirection.textContent=L('搜尋目標 //','ACQUIRING TARGET //');
+    }else switchDirection.textContent=T(cueDir>0?'switchNext':'switchPrev');
   }
   window.__switchRelang=renderSwitchCue;
   function cancelBodyFlight(){
@@ -3134,10 +3217,13 @@ const veil=document.getElementById('veil');
     const z=source==='tour'?Math.min(3,fit):fit; // 保留電影導覽原有縮放範圍,避免提前觸發 LOD
     if(source!=='tour'&&cineStop)cineStop();
     stopTour();cancelBodyFlight();clearPan();
+    const prevSc=rig.scale.x,prevPos=sysGroup.position.clone().multiplyScalar(prevSc);
     selIdx=focusBi=bi;hoverIdx=-1;focusZoom=sphereScale=z;scaleVel=0;
     velX=velY=0;palmCoasting=false;pulseAt=performance.now();
     const cinematic=(source==='voice'||source==='click')&&!reducedMotion.matches;
-    const dur=cinematic?WARP_MS:SWITCH_MS;
+    const alreadyWide=prevSc<=1.35&&prevPos.length()<0.35;
+    const p1End=alreadyWide?0.10:0.34,p2End=alreadyWide?0.52:0.62;
+    const dur=cinematic?(alreadyWide?1550:WARP_MS):SWITCH_MS;
     // 計算目標天體的 3/4 順光觀測角度,讓飛抵時自動面向明亮受光面
     let toSpinY=spinY,toSpinX=spinX;
     if(cinematic){
@@ -3156,20 +3242,21 @@ const veil=document.getElementById('veil');
       }
       toSpinX=Math.max(TILT_MIN,Math.min(TILT_MAX,0.28));
     }
-    const s0=Math.log(Math.max(0.2,rig.scale.x)),s1=Math.log(Math.max(0.2,z));
-    const dipDepth=reducedMotion.matches?0:(cinematic?Math.min(1.35,0.60+0.32*Math.abs(s1-s0)):0.24);
-    bodyFlight={group:sysGroup,bi,start:pulseAt,dur,cinematic,dipDepth,
-      fromScale:rig.scale.x,toScale:z,fromSpinX:spinX,toSpinX,fromSpinY:spinY,toSpinY,
-      fromPosition:sysGroup.position.clone().multiplyScalar(rig.scale.x)};
-    if(cinematic)warpSfx('launch');
-    cueBody=b;cueDir=direction;cueSrc=source;renderSwitchCue();
+    const overSpinX=Math.max(TILT_MIN,Math.min(TILT_MAX,0.56));
+    bodyFlight={group:sysGroup,bi,start:pulseAt,dur,cinematic,p1End,p2End,
+      fromScale:prevSc,toScale:z,overScale:1.0,
+      fromSpinX:spinX,overSpinX,toSpinX,fromSpinY:spinY,toSpinY,
+      fromPosition:prevPos,lockedSfx:false,launchSfx:false,
+      label:(b.card&&(LANG==='en'?b.card.en:b.card.zh))||''};
+    if(cinematic&&!alreadyWide)warpSfx('pull');
+    cueBody=b;cueDir=direction;cueSrc=source;cuePhase='acquire';renderSwitchCue();
     const offset=direction>0?48:-48;
     cueAnimations.push(switchCue.animate([
       {opacity:0,transform:'translateX('+(reducedMotion.matches?0:offset)+'px)',offset:0,easing:'cubic-bezier(.16,1,.3,1)'},
-      {opacity:1,transform:'translateX(0)',offset:.18},
-      {opacity:1,transform:'translateX(0)',offset:.76},
+      {opacity:1,transform:'translateX(0)',offset:.12},
+      {opacity:1,transform:'translateX(0)',offset:.84},
       {opacity:0,transform:'translateX(0)',offset:1}
-    ],{duration:cinematic?1450:1100}));
+    ],{duration:cinematic?dur+250:1100}));
     switchEdge.style.left=direction>0?'0':'auto';switchEdge.style.right=direction>0?'auto':'0';
     cueAnimations.push(switchEdge.animate([
       {opacity:0,transform:'scaleY(.4)'},{opacity:.8,transform:'scaleY(1)',offset:.25},
@@ -3689,31 +3776,73 @@ const veil=document.getElementById('veil');
       // 遠日天體(冥王星等)會卡在半路貼著鏡頭 → 看起來爆掉。
       if(bodyFlight&&fo){
         const f=bodyFlight,p=Math.min(1,(nowP-f.start)/(f.dur||SWITCH_MS));
-        // S 型平滑加速→巡航→減速(cinematic) 或快速三階緩出(swipe)
-        const e=f.cinematic?(p<0.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2):(1-Math.pow(1-p,3));
-        const settle=reducedMotion.matches?0:(p>.76?Math.sin((p-.76)/.24*Math.PI)*.016:0);
-        const dip=Math.sin(Math.PI*p);
-        const logCs=Math.log(f.fromScale)+(Math.log(f.toScale)-Math.log(f.fromScale))*e-dip*dip*(f.dipDepth||0);
-        cs=Math.max(0.42,Math.exp(logCs))*(1+settle);
-        // 順光旋轉對齊 + FOV 拉伸 + 星光速度線
         if(f.cinematic){
-          spinX=f.fromSpinX+(f.toSpinX-f.fromSpinX)*e;
-          spinY=f.fromSpinY+(f.toSpinY-f.fromSpinY)*e;
-          rig.rotation.x=spinX;rig.rotation.y=spinY;
-        }
-        const warpI=Math.pow(dip,1.55);
-        if(!reducedMotion.matches){
-          const wantFov=BASE_FOV+warpI*(f.cinematic?13:4);
-          if(Math.abs(camera3.fov-wantFov)>0.04){camera3.fov=wantFov;camera3.updateProjectionMatrix()}
-          drawWarpStreaks(f.cinematic?warpI:warpI*0.45,p);
-        }
-        // 在縮放後的空間插值,避免先放大再對中把近處天體甩出畫面。
-        sysGroup.position.copy(f.fromPosition).multiplyScalar(1-e).addScaledVector(target,f.toScale*e).divideScalar(cs);
-        scaleVel=0;
-        if(p===1){
-          sysGroup.position.copy(target);cs=sphereScale=f.toScale;
-          if(f.cinematic){spinX=f.toSpinX;spinY=f.toSpinY;rig.rotation.x=spinX;rig.rotation.y=spinY;warpSfx('arrive')}
-          bodyFlight=null;resetWarpFov();
+          // 三段式戰術飛行:Phase 1 拉遠至太陽系全景 → Phase 2 準星瞄準鎖定 + 軌跡光束 → Phase 3 躍遷俯衝抵達
+          const p1=f.p1End,p2=f.p2End;
+          if(p<p1){
+            const u=p/Math.max(p1,1e-4),e=1-Math.pow(1-u,3);
+            cs=Math.exp(Math.log(Math.max(0.4,f.fromScale))+(Math.log(f.overScale)-Math.log(Math.max(0.4,f.fromScale)))*e);
+            sysGroup.position.copy(f.fromPosition).multiplyScalar(1-e).divideScalar(cs);
+            spinX=f.fromSpinX+(f.overSpinX-f.fromSpinX)*e;
+            rig.rotation.x=spinX;
+            drawWarpFrame(null);
+          }else if(p<p2){
+            const u=(p-p1)/Math.max(p2-p1,1e-4);
+            cs=f.overScale;
+            sysGroup.position.set(0,0,0);
+            spinX=f.overSpinX;
+            // 瞄準階段緩慢轉向目標一側,並即時投影目標天體螢幕位置繪製準星與雷射軌跡線
+            const aimY=f.fromSpinY+(f.toSpinY-f.fromSpinY)*0.18*u;
+            spinY=aimY;rig.rotation.x=spinX;rig.rotation.y=spinY;
+            rig.scale.set(cs,cs,cs);rig.updateMatrixWorld(true);
+            const scr=window.__bodyScreen(f.bi);
+            const locked=u>=0.45;
+            if(locked&&!f.lockedSfx){f.lockedSfx=true;warpSfx('lock');cuePhase='lock';renderSwitchCue()}
+            if(scr){
+              drawWarpFrame({lock:{x:scr.x,y:scr.y,u,locked,alpha:Math.min(1,u*4),label:f.label}});
+            }
+          }else{
+            if(!f.launchSfx){f.launchSfx=true;warpSfx('launch');cuePhase='warp';renderSwitchCue()}
+            const v=(p-p2)/Math.max(1-p2,1e-4);
+            const eDive=v<0.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2;
+            const settle=v>.78?Math.sin((v-.78)/.22*Math.PI)*.015:0;
+            cs=Math.exp(Math.log(f.overScale)+(Math.log(f.toScale)-Math.log(f.overScale))*eDive)*(1+settle);
+            sysGroup.position.copy(target).multiplyScalar(f.toScale*eDive/cs);
+            const startY=f.fromSpinY+(f.toSpinY-f.fromSpinY)*0.18;
+            spinX=f.overSpinX+(f.toSpinX-f.overSpinX)*eDive;
+            spinY=startY+(f.toSpinY-startY)*eDive;
+            rig.rotation.x=spinX;rig.rotation.y=spinY;
+            const warpI=Math.pow(Math.sin(Math.PI*v),1.4);
+            const wantFov=BASE_FOV+warpI*14;
+            if(Math.abs(camera3.fov-wantFov)>0.04){camera3.fov=wantFov;camera3.updateProjectionMatrix()}
+            rig.scale.set(cs,cs,cs);rig.updateMatrixWorld(true);
+            const scr=v<0.45?window.__bodyScreen(f.bi):null;
+            drawWarpFrame({
+              streakI:warpI,prog:v,
+              lock:scr?{x:scr.x,y:scr.y,u:1,locked:true,alpha:Math.max(0,1-v*2.4),label:f.label}:null
+            });
+          }
+          scaleVel=0;
+          if(p===1){
+            sysGroup.position.copy(target);cs=sphereScale=f.toScale;
+            spinX=f.toSpinX;spinY=f.toSpinY;rig.rotation.x=spinX;rig.rotation.y=spinY;
+            warpSfx('arrive');bodyFlight=null;resetWarpFov();
+          }
+        }else{
+          const e=1-Math.pow(1-p,3);
+          const settle=reducedMotion.matches?0:(p>.76?Math.sin((p-.76)/.24*Math.PI)*.016:0);
+          const dip=Math.sin(Math.PI*p);
+          const logCs=Math.log(f.fromScale)+(Math.log(f.toScale)-Math.log(f.fromScale))*e-dip*dip*0.24;
+          cs=Math.max(0.42,Math.exp(logCs))*(1+settle);
+          const warpI=Math.pow(dip,1.55);
+          if(!reducedMotion.matches){
+            const wantFov=BASE_FOV+warpI*4;
+            if(Math.abs(camera3.fov-wantFov)>0.04){camera3.fov=wantFov;camera3.updateProjectionMatrix()}
+            drawWarpFrame({streakI:warpI*0.45,prog:p});
+          }
+          sysGroup.position.copy(f.fromPosition).multiplyScalar(1-e).addScaledVector(target,f.toScale*e).divideScalar(cs);
+          scaleVel=0;
+          if(p===1){sysGroup.position.copy(target);cs=sphereScale=f.toScale;bodyFlight=null;resetWarpFov()}
         }
       }else{
         sysGroup.position.lerp(target,1-Math.exp(-(fo?4.0:14.0)*dt));
