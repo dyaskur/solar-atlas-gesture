@@ -2663,44 +2663,53 @@ const veil=document.getElementById('veil');
   const MODE_CHAIN=['solar','stellar','mwin','galaxy','group','super','cosmic'];
   const modeStep=(m,d)=>MODE_CHAIN[MODE_CHAIN.indexOf(m)+d]||null;
   const UPKEY={solar:'upStellar',stellar:'upMWIn',mwin:'upGalaxy',galaxy:'upGroup',group:'upSuper',super:'upCosmic'};
+  let modeTimer=0;
   function setMode(mode,star){
+    if(modeTimer){clearTimeout(modeTimer);modeTimer=0}
     veil.style.opacity='1';
-    setTimeout(()=>{
-      if(sysGroup){
-        rig.remove(sysGroup);
-        if(sysGroup!==solarCache)disposeGroup(sysGroup); // 到哪渲染哪:離開即銷毀(太陽系快取除外)
-      }
-      MODE=mode;exoStar=star||null;focusBi=-1;focusZoom=0;hoverIdx=-1;selIdx=-1;tourIdx=-1;clearPan();
-      document.getElementById('tourBtn').classList.remove('tourOn');
-      if(mode==='solar')sysGroup=buildSolar();
-      else if(mode==='stellar')sysGroup=buildStellar();
-      else if(mode==='exo')sysGroup=buildExo(star);
-      else if(mode==='mwin')sysGroup=buildMWIn();
-      else if(mode==='galaxy')sysGroup=buildGalaxy();
-      else if(mode==='super')sysGroup=buildSuper();
-      else if(mode==='cosmic')sysGroup=buildCosmic();
-      else sysGroup=buildGroup();
-      sysGroup.position.set(0,0,0);
-      rig.add(sysGroup);
-      BODIES=(mode==='solar')?solarRefs.bodies:sysGroup.userData.bodies;
-      pickables=BODIES.map(b=>b.hit||b.mesh);
-      applyLayerVisibility();
-      buildNameLabels();
-      sphereScale=1;scaleVel=0;rig.scale.set(1,1,1);
-      spinX=(mode==='galaxy'||mode==='group'||mode==='mwin'||mode==='super'||mode==='cosmic')?0.9:BASE_TILT;spinY=0;velX=0;velY=(mode==='solar')?BASE_VY:0.02;
-      scaleTag.textContent=MODE_TAG()[mode]+(star?(' · '+star.en):'');
-      document.getElementById('tourBtn').style.display=(mode==='solar')?'':'none';
-      document.getElementById('moonBtn').style.display=(mode==='solar')?'':'none';
-      document.getElementById('dwarfBtn').style.display=(mode==='solar')?'':'none';
-      const up=document.getElementById('upBtn');
-      up.textContent=UPKEY[mode]?T(UPKEY[mode]):'';
-      up.style.display=(mode==='exo'||mode==='cosmic')?'none':'';
-      updateCard();
-      updateScaleRef();          // 換層 = 參照層也跟著換
-      tlVisible();               // 時間軸只在太陽系層有意義
-      modeCool=performance.now()+900;
-      veil.style.opacity='0';
-    },250);
+    return new Promise(resolve=>{
+      modeTimer=setTimeout(()=>{
+        modeTimer=0;
+        if(sysGroup){
+          rig.remove(sysGroup);
+          if(sysGroup!==solarCache)disposeGroup(sysGroup); // 到哪渲染哪:離開即銷毀(太陽系快取除外)
+        }
+        cancelBodyFlight();
+        MODE=mode;exoStar=star||null;focusBi=-1;focusZoom=0;hoverIdx=-1;selIdx=-1;tourIdx=-1;clearPan();
+        document.getElementById('tourBtn').classList.remove('tourOn');
+        if(mode==='solar')sysGroup=buildSolar();
+        else if(mode==='stellar')sysGroup=buildStellar();
+        else if(mode==='exo')sysGroup=buildExo(star);
+        else if(mode==='mwin')sysGroup=buildMWIn();
+        else if(mode==='galaxy')sysGroup=buildGalaxy();
+        else if(mode==='super')sysGroup=buildSuper();
+        else if(mode==='cosmic')sysGroup=buildCosmic();
+        else sysGroup=buildGroup();
+        sysGroup.position.set(0,0,0);
+        rig.add(sysGroup);
+        BODIES=(mode==='solar')?solarRefs.bodies:sysGroup.userData.bodies;
+        pickables=BODIES.map(b=>b.hit||b.mesh);
+        applyLayerVisibility();
+        buildNameLabels();
+        sphereScale=1;scaleVel=0;rig.scale.set(1,1,1);
+        spinX=(mode==='galaxy'||mode==='group'||mode==='mwin'||mode==='super'||mode==='cosmic')?0.9:BASE_TILT;spinY=0;velX=0;velY=(mode==='solar')?BASE_VY:0.02;
+        rig.rotation.set(spinX,spinY,0);
+        rig.updateMatrixWorld(true);
+        scaleTag.textContent=MODE_TAG()[mode]+(star?(' · '+star.en):'');
+        document.getElementById('tourBtn').style.display=(mode==='solar')?'':'none';
+        document.getElementById('moonBtn').style.display=(mode==='solar')?'':'none';
+        document.getElementById('dwarfBtn').style.display=(mode==='solar')?'':'none';
+        const up=document.getElementById('upBtn');
+        up.textContent=UPKEY[mode]?T(UPKEY[mode]):'';
+        up.style.display=(mode==='exo'||mode==='cosmic')?'none':'';
+        updateCard();
+        updateScaleRef();          // 換層 = 參照層也跟著換
+        tlVisible();               // 時間軸只在太陽系層有意義
+        modeCool=performance.now()+900;
+        veil.style.opacity='0';
+        resolve();
+      },250);
+    });
   }
   window.__setMode=setMode;
   function applyLayerVisibility(){
@@ -2994,6 +3003,13 @@ const veil=document.getElementById('veil');
     getMode:()=>MODE,
     getStars:()=>STARS,
     fireAct:(act)=>{const btn=document.querySelector('.ab[data-act="'+act+'"]');if(btn)fireAirBtn(btn)},
+    setScale:async function(scale){
+      const alias={mw:'galaxy',milkyway:'galaxy',milky_way:'galaxy',interior:'mwin',nebula:'mwin'};
+      const m=alias[scale]||scale;
+      if(!MODE_CHAIN.includes(m))return {ok:false,error:'Unknown scale: '+scale,validScales:MODE_CHAIN};
+      if(MODE!==m)await setMode(m);
+      return {ok:true,scale:m};
+    },
     goToBody:async function(rawName){
       const q=String(rawName||'').trim().toLowerCase();
       if(!q)return {ok:false,error:'Empty body name'};
@@ -3011,7 +3027,7 @@ const veil=document.getElementById('veil');
         'neptunus':'neptune','neptune':'neptune','海王星':'neptune',
         'pluto':'pluto','冥王星':'pluto','ceres':'ceres','穀神星':'ceres',
         'bima sakti':'milky way','galaksi bima sakti':'milky way','銀河系':'milky way',
-        'andromeda':'andromeda','仙女座':'andromeda',
+        'andromeda':'andromeda galaxy','galaksi andromeda':'andromeda galaxy','仙女座':'andromeda galaxy',
         'proxima b':'proxima cen b','proxima centauri b':'proxima cen b',
         'proxima d':'proxima cen d','proxima centauri d':'proxima cen d',
         'epsilon eridani b':'eps eri b','epsilon indi a b':'eps ind a b',
@@ -3019,57 +3035,118 @@ const veil=document.getElementById('veil');
       };
       const target=ALIAS[q]||q;
       const tNorm=norm(target);
-      const wait=ms=>new Promise(r=>setTimeout(r,ms));
-      const findInCurrent=()=>{
-        const list=window.__bodyList();
-        let idx=list.findIndex(b=>norm(b.en)===tNorm||norm(b.zh)===tNorm);
-        if(idx<0)idx=list.findIndex(b=>norm(b.en).includes(tNorm)||norm(b.zh).includes(tNorm));
-        return idx;
+      const matchName=(candidate,wantNorm)=>{
+        const cn=norm(candidate);
+        if(!cn||!wantNorm)return 0;
+        if(cn===wantNorm)return 3;
+        const words=String(candidate||'').toLowerCase().split(/[^a-z0-9\u4e00-\u9fff]+/).filter(Boolean);
+        if(words.includes(wantNorm))return 2;
+        if(wantNorm.length>=4&&(cn.includes(wantNorm)||wantNorm.includes(cn)))return 1;
+        return 0;
       };
-      // 0) Generic "exoplanet" / "eksoplanet" request -> open TRAPPIST-1 exoplanet system directly
+      const findInCurrent=(wantNorm=tNorm)=>{
+        const list=window.__bodyList();
+        let bestIdx=-1,bestScore=0;
+        for(const b of list){
+          const sc=Math.max(matchName(b.en,wantNorm),matchName(b.zh,wantNorm));
+          if(sc>bestScore){bestScore=sc;bestIdx=b.i}
+        }
+        return bestIdx;
+      };
+      const flyDirect=(bi)=>{
+        if(bi<0||!BODIES[bi])return false;
+        const b=BODIES[bi];
+        // 若目標是被隱藏的衛星或矮行星，自動開啟該圖層避免飛向看不見的點
+        if(MODE==='solar'){
+          if(b.mPivot&&!showMoons)window.toggleLayer('moons');
+          if(!b.isPlanet&&!b.mPivot&&!showDwarfs)window.toggleLayer('dwarfs');
+        }
+        rig.updateMatrixWorld(true);
+        const dir=(selIdx>=0&&bi<selIdx)?-1:1;
+        // 一律使用 flyToBody 在縮放空間插值飛行並重算目標倍率(從小衛星切到大行星會平滑拉遠、不爆框)
+        return flyToBody(bi,dir,'voice');
+      };
+      // 0) Sun / Matahari: 太陽在 solar 場景位於原點 (0,0,0),未註冊在 BODIES 裡,直接對中並拉近
+      if(tNorm==='sun'){
+        if(MODE!=='solar')await setMode('solar');
+        cancelBodyFlight();stopTour();clearPan();
+        selIdx=-1;focusBi=-1;focusZoom=0;hoverIdx=-1;
+        velX=velY=0;palmCoasting=false;
+        sphereScale=3.2;scaleVel=0;
+        updateCard();
+        return {ok:true,mode:'solar',body:'SUN'};
+      }
+      // 1) Generic "exoplanet" / "eksoplanet" -> open TRAPPIST-1 system
       if(tNorm==='exoplanet'||tNorm==='eksoplanet'||tNorm==='exoplanets'||tNorm==='系外行星'){
         const tr=STARS.find(s=>s.id==='trappist1')||STARS.find(s=>s.pl&&s.pl.length);
-        if(tr){setMode('exo',tr);await wait(360);return {ok:true,mode:'exo',body:tr.en,planets:tr.pl.map(p=>p.n)}}
+        if(tr){await setMode('exo',tr);return {ok:true,mode:'exo',body:tr.en,planets:tr.pl.map(p=>p.n)}}
       }
-      // 1) Check current mode first
-      let bi=findInCurrent();
-      if(bi>=0){window.selectBody(bi,true);return {ok:true,mode:MODE,body:window.bodyLabel(bi)}}
-      // 2) Check exoplanet or star match (e.g. "TRAPPIST-1e", "Proxima b", "Barnard d", "Sirius")
+      // 2) Solar system bodies (planets, moons, dwarfs) — check explicitly so short names like "Io" never match outer-scale nebulae
+      const solarCatalog=[
+        ...PLANETS.map(p=>({en:p.en,zh:p.zh,id:p.id})),
+        ...MOONS.map(m=>({en:m.en,zh:m.zh,id:m.id})),
+        ...DWARFS.map(d=>({en:d.en,zh:d.zh,id:d.id}))
+      ];
+      let solarHit=null,solarScore=0;
+      for(const item of solarCatalog){
+        const sc=Math.max(matchName(item.id,tNorm),matchName(item.en,tNorm),matchName(item.zh,tNorm));
+        if(sc>solarScore){solarScore=sc;solarHit=item}
+      }
+      if(solarHit&&solarScore>=2){
+        if(MODE!=='solar')await setMode('solar');
+        const bi=findInCurrent(norm(solarHit.en));
+        if(bi>=0&&flyDirect(bi))return {ok:true,mode:'solar',body:window.bodyLabel(bi)};
+      }
+      // 3) Check exoplanet or nearby star match
       const plName=p=>String(p&&(p.n||p.en)||'');
-      const starMatch=STARS.find(s=>{
-        if(norm(s.id)===tNorm||norm(s.en)===tNorm||norm(s.zh)===tNorm)return true;
-        if(norm(s.en).includes(tNorm)||tNorm.includes(norm(s.en)))return true;
-        return (s.pl||[]).some(p=>{const pn=norm(plName(p));return pn===tNorm||pn.includes(tNorm)||tNorm.includes(pn)});
-      });
-      if(starMatch){
-        const matchedPl=(starMatch.pl||[]).find(p=>{const pn=norm(plName(p));return pn===tNorm||pn.includes(tNorm)||tNorm.includes(pn)});
-        if(matchedPl||(starMatch.pl&&starMatch.pl.length&&(tNorm.includes('trappist')||tNorm.includes('exo')))){
-          setMode('exo',starMatch);await wait(380);
-          bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
+      let starMatch=null,matchedPl=null,starScore=0;
+      for(const s of STARS){
+        const sSc=Math.max(matchName(s.id,tNorm),matchName(s.en,tNorm),matchName(s.zh,tNorm));
+        if(sSc>starScore){starScore=sSc;starMatch=s;matchedPl=null}
+        for(const p of (s.pl||[])){
+          const pSc=matchName(plName(p),tNorm);
+          if(pSc>starScore){starScore=pSc;starMatch=s;matchedPl=p}
+        }
+      }
+      if(starMatch&&starScore>=2){
+        if(matchedPl||(starMatch.pl&&starMatch.pl.length&&tNorm.includes('trappist'))){
+          if(MODE!=='exo'||exoStar!==starMatch)await setMode('exo',starMatch);
+          const bi=matchedPl?findInCurrent(norm(plName(matchedPl))):0;
+          if(bi>=0)flyDirect(bi);
           return {ok:true,mode:'exo',body:bi>=0?window.bodyLabel(bi):starMatch.en,planets:starMatch.pl.map(p=>p.n)};
         }
-        setMode('stellar');await wait(380);
-        bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
+        if(MODE!=='stellar')await setMode('stellar');
+        const bi=findInCurrent(norm(starMatch.en));
+        if(bi>=0)flyDirect(bi);
         return {ok:true,mode:'stellar',body:bi>=0?window.bodyLabel(bi):starMatch.en};
       }
-      // 3) Check solar system bodies (planets/moons/dwarfs/sun)
-      const solarNames=['sun','mercury','venus','earth','moon','mars','phobos','deimos','jupiter','io','europa','ganymede','callisto','saturn','titan','uranus','neptune','triton','ceres','pluto'];
-      if(solarNames.some(n=>n===target||n.includes(target)||target.includes(n))){
-        if(MODE!=='solar'){setMode('solar');await wait(340)}
-        bi=findInCurrent();
-        if(bi>=0){window.selectBody(bi,true);return {ok:true,mode:'solar',body:window.bodyLabel(bi)}}
+      // 4) Check outer scales (mwin / group / super / cosmic / galaxy)
+      if(tNorm==='milkyway'||tNorm==='galaksibimasakti'||tNorm==='bimasakti'){
+        if(MODE!=='galaxy')await setMode('galaxy');
+        return {ok:true,mode:'galaxy',body:'MILKY WAY'};
       }
-      // 4) Check outer scales (group/mw/super/cosmic)
-      for(const m of ['group','mw','super','cosmic']){
-        if((m==='group'&&(target.includes('andromeda')||target.includes('milky')||target.includes('triangulum')||target.includes('lmc')||target.includes('smc')))||
-           (m==='mw'&&(target.includes('sagittarius')||target.includes('orion')||target.includes('crab')||target.includes('carina')||target.includes('helix')))||
-           (m==='super'&&(target.includes('virgo')||target.includes('centaurus')))||
-           (m==='cosmic'&&target.includes('coma'))){
-          setMode(m);await wait(340);
-          bi=findInCurrent();if(bi>=0)window.selectBody(bi,true);
-          return {ok:true,mode:m,body:bi>=0?window.bodyLabel(bi):m};
+      const outerTables=[
+        ['mwin',MW_INSIDE],
+        ['group',LOCAL_GROUP],
+        ['super',SUPER_GROUP],
+        ['cosmic',COSMIC]
+      ];
+      let outMode=null,outItem=null,outScore=0;
+      for(const [m,arr] of outerTables){
+        for(const it of arr){
+          const sc=Math.max(matchName(it.id,tNorm),matchName(it.en,tNorm),matchName(it.zh,tNorm));
+          if(sc>outScore){outScore=sc;outMode=m;outItem=it}
         }
       }
+      if(outMode&&outScore>=1){
+        if(MODE!==outMode)await setMode(outMode);
+        const bi=findInCurrent(norm(outItem.en));
+        if(bi>=0)flyDirect(bi);
+        return {ok:true,mode:outMode,body:bi>=0?window.bodyLabel(bi):outItem.en};
+      }
+      // 5) Fallback: search current mode with relaxed match
+      const bi=findInCurrent();
+      if(bi>=0&&flyDirect(bi))return {ok:true,mode:MODE,body:window.bodyLabel(bi)};
       return {ok:false,error:'Could not find celestial body: '+rawName,currentMode:MODE,availableInMode:window.__bodyList().map(b=>b.en)};
     }
   };
@@ -4571,7 +4648,7 @@ runLoop(null);
       {
         name:'set_scale',
         description:'Switch the cosmic zoom scale of the atlas.',
-        parameters:{type:'OBJECT',properties:{scale:{type:'STRING',enum:['solar','stellar','mw','group','super','cosmic'],description:'solar=Solar System, stellar=Nearby Stars, mw=Milky Way, group=Local Group, super=Virgo Supercluster, cosmic=Cosmic Web'}},required:['scale']}
+        parameters:{type:'OBJECT',properties:{scale:{type:'STRING',enum:['solar','stellar','mwin','galaxy','group','super','cosmic'],description:'solar=Solar System, stellar=Nearby Stars, mwin=Milky Way Interior (nebulae/clusters), galaxy=Milky Way, group=Local Group, super=Virgo Supercluster, cosmic=Cosmic Web'}},required:['scale']}
       },
       {
         name:'toggle_layer',
@@ -4591,7 +4668,7 @@ runLoop(null);
     const args=fc.args||{};
     try{
       if(fc.name==='go_to_body')return await nav.goToBody(args.name);
-      if(fc.name==='set_scale'){window.__setMode(args.scale);return {ok:true,scale:args.scale}}
+      if(fc.name==='set_scale')return await nav.setScale(args.scale);
       if(fc.name==='toggle_layer'){nav.fireAct(args.layer);return {ok:true,toggled:args.layer}}
       if(fc.name==='reset_view'){window.resetView();return {ok:true}}
       return {ok:false,error:'Unknown tool: '+fc.name};
